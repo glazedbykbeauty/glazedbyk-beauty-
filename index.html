@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style id="clean-font-only-overrides">
-        /* Font family change only — preserves existing colors, sizes, and weights */
         body, button, input, select, textarea {
             font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
         }
@@ -597,23 +596,6 @@
                             <i class="fa-regular fa-star"></i>
                             <span>New Arrival</span>
                         </label>
-
-                        <div class="prod-rating-control-box">
-                            <label class="prod-rating-toggle-row">
-                                <input type="checkbox" id="ap-rating-enabled">
-                                <span>Show Star Rating on this product</span>
-                            </label>
-                            <div class="prod-two-col-grid" style="margin-top:8px;">
-                                <div class="acc-input-group" style="margin-bottom:0;">
-                                    <label>Star Rating (1 - 5)</label>
-                                    <input type="number" id="ap-rating-score" min="0" max="5" step="0.1" placeholder="4.8" class="plain-input">
-                                </div>
-                                <div class="acc-input-group" style="margin-bottom:0;">
-                                    <label>Review Count</label>
-                                    <input type="number" id="ap-rating-count" min="0" step="1" placeholder="24" class="plain-input">
-                                </div>
-                            </div>
-                        </div>
                     </div>
 
                     <div class="prod-form-card">
@@ -721,30 +703,7 @@
                                 <input type="file" id="new-cat-img-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'new-cat-img', 'new-cat-img-preview')">
                             </div>
                             <img id="new-cat-img-preview" class="admin-photo-preview" style="display:none;" alt="Category Preview">
-
-                            <div id="new-cat-cropper-box" class="media-cropper-box" style="display:none;">
-                                <div class="media-cropper-head">
-                                    <span><i class="fa-solid fa-crop-simple"></i> ফ্রেমে ছবি ছোট-বড় ও সরিয়ে বসান</span>
-                                    <button type="button" class="media-cropper-reset-btn" onclick="resetNewMediaCropper('cat')">রিসেট</button>
-                                </div>
-                                <div class="media-crop-stage cat-crop-stage">
-                                    <img id="new-cat-crop-img" src="" alt="Category Frame">
-                                </div>
-                                <div class="media-crop-controls">
-                                    <div class="media-crop-slider-row">
-                                        <label>সাইজ (Zoom): <span id="new-cat-scale-val">100%</span></label>
-                                        <input type="range" id="new-cat-scale" min="50" max="220" value="100" oninput="updateNewMediaCropper('cat')">
-                                    </div>
-                                    <div class="media-crop-slider-row">
-                                        <label>বাম-ডান (X): <span id="new-cat-x-val">0%</span></label>
-                                        <input type="range" id="new-cat-x" min="-100" max="100" value="0" oninput="updateNewMediaCropper('cat')">
-                                    </div>
-                                    <div class="media-crop-slider-row">
-                                        <label>উপরে-নিচে (Y): <span id="new-cat-y-val">0%</span></label>
-                                        <input type="range" id="new-cat-y" min="-100" max="100" value="0" oninput="updateNewMediaCropper('cat')">
-                                    </div>
-                                </div>
-                            </div>
+                            <div id="new-cat-cropper-holder"></div>
                         </div>
                         <button type="button" class="acc-submit-btn" style="margin-top:4px;" onclick="addNewCategory()">+ নতুন ক্যাটাগরি যোগ করুন</button>
                     </div>
@@ -795,30 +754,7 @@
                                 <input type="file" id="new-brand-img-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'new-brand-img-input', 'new-brand-img-preview')">
                             </div>
                             <img id="new-brand-img-preview" class="admin-photo-preview" style="display:none;" alt="Brand Preview">
-
-                            <div id="new-brand-cropper-box" class="media-cropper-box" style="display:none;">
-                                <div class="media-cropper-head">
-                                    <span><i class="fa-solid fa-crop-simple"></i> ফ্রেমে ছবি ছোট-বড় ও সরিয়ে বসান</span>
-                                    <button type="button" class="media-cropper-reset-btn" onclick="resetNewMediaCropper('brand')">রিসেট</button>
-                                </div>
-                                <div class="media-crop-stage brand-crop-stage">
-                                    <img id="new-brand-crop-img" src="" alt="Brand Frame">
-                                </div>
-                                <div class="media-crop-controls">
-                                    <div class="media-crop-slider-row">
-                                        <label>সাইজ (Zoom): <span id="new-brand-scale-val">100%</span></label>
-                                        <input type="range" id="new-brand-scale" min="50" max="220" value="100" oninput="updateNewMediaCropper('brand')">
-                                    </div>
-                                    <div class="media-crop-slider-row">
-                                        <label>বাম-ডান (X): <span id="new-brand-x-val">0%</span></label>
-                                        <input type="range" id="new-brand-x" min="-100" max="100" value="0" oninput="updateNewMediaCropper('brand')">
-                                    </div>
-                                    <div class="media-crop-slider-row">
-                                        <label>উপরে-নিচে (Y): <span id="new-brand-y-val">0%</span></label>
-                                        <input type="range" id="new-brand-y" min="-100" max="100" value="0" oninput="updateNewMediaCropper('brand')">
-                                    </div>
-                                </div>
-                            </div>
+                            <div id="new-brand-cropper-holder"></div>
                         </div>
                         <button type="button" class="acc-submit-btn" style="margin-top:4px; background:var(--pink-primary); color:white;" onclick="addNewBrandByAdmin()">+ যোগ</button>
                     </div>
@@ -860,31 +796,7 @@
                             <button type="button" style="background:var(--pink-primary); color:white; border:none; padding:0 15px; border-radius:8px; cursor:pointer; font-weight:bold;" onclick="addBannerImage()">+ যুক্ত</button>
                         </div>
                         <img id="new-banner-img-preview" class="admin-photo-preview" style="display:none; margin-bottom:10px;" alt="Banner Preview">
-
-                        <div id="new-banner-cropper-box" class="media-cropper-box" style="display:none; margin-bottom:12px;">
-                            <div class="media-cropper-head">
-                                <span><i class="fa-solid fa-crop-simple"></i> ব্যানার ফ্রেমে ছবি ছোট-বড় ও সরিয়ে বসান</span>
-                                <button type="button" class="media-cropper-reset-btn" onclick="resetNewMediaCropper('banner')">রিসেট</button>
-                            </div>
-                            <div class="media-crop-stage banner-crop-stage">
-                                <img id="new-banner-crop-img" src="" alt="Banner Frame">
-                            </div>
-                            <div class="media-crop-controls">
-                                <div class="media-crop-slider-row">
-                                    <label>সাইজ (Zoom): <span id="new-banner-scale-val">100%</span></label>
-                                    <input type="range" id="new-banner-scale" min="50" max="220" value="100" oninput="updateNewMediaCropper('banner')">
-                                </div>
-                                <div class="media-crop-slider-row">
-                                    <label>বাম-ডান (X): <span id="new-banner-x-val">0%</span></label>
-                                    <input type="range" id="new-banner-x" min="-100" max="100" value="0" oninput="updateNewMediaCropper('banner')">
-                                </div>
-                                <div class="media-crop-slider-row">
-                                    <label>উপরে-নিচে (Y): <span id="new-banner-y-val">0%</span></label>
-                                    <input type="range" id="new-banner-y" min="-100" max="100" value="0" oninput="updateNewMediaCropper('banner')">
-                                </div>
-                            </div>
-                        </div>
-
+                        <div id="new-banner-cropper-holder"></div>
                         <div id="admin-banner-list-box"></div>
                     </div>
 
@@ -990,9 +902,9 @@
                         <div class="discount-box-title"><i class="fa-solid fa-bangladeshi-taka-sign"></i> সব প্রোডাক্টে একসাথে ডাইরেক্ট টাকা ছাড় (৳) দিন</div>
                         <div class="discount-box-sub">যত টাকা ছাড় দিতে চান তা লিখুন (যেমন: 50 বা 100)। সব প্রোডাক্টের আসল দাম থেকে সরাসরি ওই টাকা কমে যাবে এবং কার্ডে সুন্দর <b>৳ ছাড়</b> ব্যাজ দেখাবে।</div>
                         <div class="discount-all-row">
-                            <input type="number" id="all-discount-flat-input" min="0" placeholder="যেমন: 50 বা 100 (৳)" class="plain-input">
-                            <button type="button" class="acc-submit-btn flat-sar-apply-btn" onclick="applyFlatDiscountToAllProducts()">সব প্রোডাক্টে ছাড় দিন</button>
-                            <button type="button" class="discount-clear-all-btn" onclick="removeAllOffersFromAllProducts()">সব অফার রিমুভ</button>
+                            <input type="number" id="all-flat-tk-input" min="0" placeholder="যেমন: 50 বা 100 (৳)" class="plain-input">
+                            <button type="button" class="acc-submit-btn flat-sar-apply-btn" onclick="applyFlatTkDiscountToAllProducts()">সব প্রোডাক্টে ছাড় দিন</button>
+                            <button type="button" class="discount-clear-all-btn" onclick="removeFlatTkDiscountFromAllProducts()">সব অফার রিমুভ</button>
                         </div>
                     </div>
 
@@ -1670,7 +1582,7 @@
         <p data-i18n="footerCopy">© ২০২৬ Glazed by K-Beauty | সর্বস্বত্ব সংরক্ষিত</p>
     </footer>
 
-    <!-- Firebase SDK & Realtime Database Live Auto-Sync (Before script.js) -->
+    <!-- Firebase SDK & Single Source Live Realtime Sync -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <script>
@@ -1686,37 +1598,11 @@
         };
         window.firebaseConfig = window.FIREBASE_CONFIG;
 
-        (function setupCompleteFirebaseRealtimeSync() {
-            const KEY_TO_NODE = {
-                "sw_products": "products",
-                "sw_categories": "categories",
-                "sw_brands": "brands",
-                "sw_banners": "banners",
-                "sw_config": "config",
-                "sw_social": "social",
-                "sw_brand_hero_cfg": "brandHeroConfig",
-                "sw_orders": "orders",
-                "sw_users": "users",
-                "sw_order_serial": "orderSerial",
-                "sw_user_presence": "userPresence",
-                "sw_user_activity": "userActivity",
-                "sw_user_activities": "userActivities",
-                "sw_section_font_styles": "sectionFontStyles",
-                "sw_site_lang": "siteLang"
-            };
-            const SYNC_KEYS = Object.keys(KEY_TO_NODE);
-
-            let dbSyncRoot = null;
-            let dbDirectRoot = null;
-            let applyingFromCloud = false;
-            let isConnectedToFirebase = false;
-            const originalSetItem = localStorage.setItem.bind(localStorage);
-            const latestCloudCache = {};
-
-            function updateFirebaseBadge() {
-                const badge = document.getElementById("firebase-sync-status-badge");
-                if (!badge) return;
-                if (isConnectedToFirebase) {
+        window.refreshFirebaseLiveUI = function () {
+            const badge = document.getElementById("firebase-sync-status-badge");
+            const st = typeof getFirebaseSyncStatus === "function" ? getFirebaseSyncStatus() : { state: "disconnected" };
+            if (badge) {
+                if (st.state === "connected") {
                     badge.classList.remove("is-offline");
                     badge.innerHTML = '<i class="fa-solid fa-cloud-check"></i> LIVE SYNC';
                 } else {
@@ -1724,168 +1610,9 @@
                     badge.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> SYNCING';
                 }
             }
-
-            function sanitizeForFirebase(val) {
-                if (val === undefined || typeof val === "function") return null;
-                if (val === null || typeof val !== "object") return val;
-                if (Array.isArray(val)) {
-                    return val.map(item => sanitizeForFirebase(item));
-                }
-                const cleanObj = {};
-                Object.keys(val).forEach(k => {
-                    const cleanedVal = sanitizeForFirebase(val[k]);
-                    if (cleanedVal !== undefined) {
-                        cleanObj[k] = cleanedVal;
-                    }
-                });
-                return cleanObj;
-            }
-
-            function safeParse(raw) {
-                if (raw === null || raw === undefined) return null;
-                try {
-                    return JSON.parse(raw);
-                } catch (_) {
-                    return raw;
-                }
-            }
-
-            function pushLocalKeyToCloud(key, rawValue) {
-                if (applyingFromCloud || !dbSyncRoot || !SYNC_KEYS.includes(key)) return;
-                const parsed = safeParse(rawValue);
-                const payload = sanitizeForFirebase(parsed);
-                if (payload !== null && payload !== undefined) {
-                    dbSyncRoot.child(key).set(payload).catch(function (err) {
-                        console.warn("Firebase store_sync push failed for", key, err);
-                    });
-                    const namedNode = KEY_TO_NODE[key];
-                    if (dbDirectRoot && namedNode) {
-                        dbDirectRoot.child(namedNode).set(payload).catch(function () {});
-                    }
-                }
-            }
-
-            function refreshStoreAfterCloudUpdate(key, val) {
-                if (key === "sw_products" && Array.isArray(val)) {
-                    window.allProducts = typeof normalizeProductsList === "function"
-                        ? normalizeProductsList(val)
-                        : val;
-                    if (typeof normalizeBrandsArray === "function") {
-                        const savedBrands = safeParse(localStorage.getItem("sw_brands")) || window.brands || [];
-                        window.brands = normalizeBrandsArray(savedBrands, window.allProducts);
-                    }
-                    if (typeof filterProducts === "function") filterProducts();
-                    if (typeof renderBrandsUI === "function") renderBrandsUI();
-                } else if (key === "sw_categories" && Array.isArray(val)) {
-                    window.categories = typeof normalizeCategoriesArray === "function"
-                        ? normalizeCategoriesArray(val)
-                        : val;
-                    if (typeof renderCategoriesUI === "function") renderCategoriesUI();
-                    if (typeof filterProducts === "function") filterProducts();
-                } else if (key === "sw_brands" && Array.isArray(val)) {
-                    window.brands = typeof normalizeBrandsArray === "function"
-                        ? normalizeBrandsArray(val, window.allProducts)
-                        : val;
-                    if (typeof renderBrandsUI === "function") renderBrandsUI();
-                } else if (key === "sw_banners" && Array.isArray(val)) {
-                    if (typeof renderBanners === "function") renderBanners();
-                    if (typeof updateBannerPosition === "function") updateBannerPosition();
-                } else if (key === "sw_config" && val && typeof val === "object") {
-                    if (typeof loadAdminSettingsToUI === "function") loadAdminSettingsToUI();
-                    if (typeof updateCheckoutTotalSummary === "function") updateCheckoutTotalSummary();
-                } else if (key === "sw_orders" && Array.isArray(val)) {
-                    if (typeof refreshAccountCounters === "function") refreshAccountCounters();
-                    if (typeof renderUserOrdersHistory === "function") renderUserOrdersHistory();
-                    if (typeof renderUserPaymentHistory === "function") renderUserPaymentHistory();
-                } else if (key === "sw_users" && Array.isArray(val)) {
-                    if (typeof enforceBannedUserGuard === "function") enforceBannedUserGuard();
-                } else if ((key === "sw_user_activities" || key === "sw_user_activity") && val) {
-                    if (typeof renderAdminActivitySection === "function") renderAdminActivitySection();
-                } else if (key === "sw_section_font_styles" && typeof syncAllSectionFontStyles === "function") {
-                    syncAllSectionFontStyles();
-                } else if (key === "sw_site_lang" && typeof applySiteLanguageUI === "function") {
-                    applySiteLanguageUI(val === "en" ? "en" : "bn");
-                }
-
-                if (typeof renderAdminDashboardData === "function") renderAdminDashboardData();
-                if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
-                if (typeof enrichAdminOrdersView === "function") enrichAdminOrdersView();
-            }
-
-            localStorage.setItem = function (key, value) {
-                originalSetItem(key, value);
-                pushLocalKeyToCloud(key, value);
-            };
-
-            function startListeners() {
-                if (!window.firebase || !window.firebase.database || !window.FIREBASE_CONFIG) return;
-                if (!window.firebase.apps || !window.firebase.apps.length) {
-                    window.firebase.initializeApp(window.FIREBASE_CONFIG);
-                }
-                window.db = window.firebase.database();
-                dbDirectRoot = window.db.ref();
-                dbSyncRoot = window.db.ref("store_sync");
-
-                window.db.ref(".info/connected").on("value", function (snap) {
-                    isConnectedToFirebase = snap.val() === true;
-                    updateFirebaseBadge();
-                });
-
-                SYNC_KEYS.forEach(function (key) {
-                    dbSyncRoot.child(key).on("value", function (snapshot) {
-                        const cloudVal = snapshot.val();
-                        if (cloudVal === null || cloudVal === undefined) {
-                            const localVal = safeParse(localStorage.getItem(key));
-                            const cleanLocal = sanitizeForFirebase(localVal);
-                            if (cleanLocal !== null && cleanLocal !== undefined) {
-                                dbSyncRoot.child(key).set(cleanLocal).catch(function () {});
-                                const namedNode = KEY_TO_NODE[key];
-                                if (dbDirectRoot && namedNode) {
-                                    dbDirectRoot.child(namedNode).set(cleanLocal).catch(function () {});
-                                }
-                            }
-                            return;
-                        }
-
-                        const serializedCloud = JSON.stringify(cloudVal);
-                        latestCloudCache[key] = serializedCloud;
-                        const currentLocal = localStorage.getItem(key);
-                        if (currentLocal !== serializedCloud) {
-                            applyingFromCloud = true;
-                            originalSetItem(key, serializedCloud);
-                            applyingFromCloud = false;
-                        }
-                        refreshStoreAfterCloudUpdate(key, cloudVal);
-                    });
-                });
-
-                setTimeout(function () {
-                    SYNC_KEYS.forEach(function (key) {
-                        const curr = localStorage.getItem(key);
-                        if (curr !== null && latestCloudCache[key] !== curr) {
-                            pushLocalKeyToCloud(key, curr);
-                        }
-                    });
-                    if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
-                }, 600);
-            }
-
-            window.refreshFirebaseLiveUI = function () {
-                if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
-                if (typeof enrichAdminOrdersView === "function") enrichAdminOrdersView();
-                updateFirebaseBadge();
-            };
-
-            if (document.readyState === "loading") {
-                document.addEventListener("DOMContentLoaded", function () {
-                    updateFirebaseBadge();
-                    setTimeout(startListeners, 50);
-                });
-            } else {
-                updateFirebaseBadge();
-                setTimeout(startListeners, 50);
-            }
-        })();
+            if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
+            if (typeof enrichAdminOrdersView === "function") enrichAdminOrdersView();
+        };
     </script>
     <script src="script.js"></script>
     <script>
@@ -1980,7 +1707,6 @@
             }
         };
 
-        /* Only font-family changes (no color, size, weight, or style overrides) */
         const SECTION_FONT_STYLES_MAP = {
             'normal': "'Plus Jakarta Sans', 'Hind Siliguri', sans-serif",
             'hind-siliguri': "'Hind Siliguri', 'Plus Jakarta Sans', sans-serif",
@@ -2085,7 +1811,6 @@
             });
         }
 
-        /* District search clear (X) button + automatic delivery area detection */
         function syncDistrictClearButtonVisibility() {
             const inputEl = document.getElementById('district-search-input');
             const clearBtn = document.getElementById('district-clear-btn');
@@ -2145,20 +1870,18 @@
             autoDetectDeliveryAreaFromDistrict();
         }
 
-        /* Prefill customer name on checkout if logged in */
         function prefillCheckoutCustomerName() {
             const nameInput = document.getElementById('order-name');
             if (!nameInput) return;
             if (nameInput.value.trim()) return;
             try {
-                const currUser = JSON.parse(localStorage.getItem('sw_current_user'));
+                const currUser = JSON.parse(localStorage.getItem('sw_logged_user') || localStorage.getItem('sw_current_user'));
                 if (currUser && currUser.name) {
                     nameInput.value = currUser.name;
                 }
             } catch (_) {}
         }
 
-        /* Attach customer name to newly created order when finalizing */
         function attachOrderDetailsToLatestOrder(customerName) {
             const cleanName = String(customerName || '').trim();
             try {
@@ -2195,7 +1918,11 @@
                 targetOrder.deliveryFee = deliveryFee;
                 targetOrder.total = grandTotal || (subtotal + deliveryFee);
 
-                localStorage.setItem('sw_orders', JSON.stringify(orders));
+                if (typeof safeLocalStorageSet === "function") {
+                    safeLocalStorageSet('sw_orders', orders);
+                } else {
+                    localStorage.setItem('sw_orders', JSON.stringify(orders));
+                }
             } catch (_) {}
         }
 
@@ -2205,7 +1932,7 @@
             const customerName = nameInput ? nameInput.value.trim() : '';
             if (nameInput && !customerName) {
                 if (typeof showSuccessModal === 'function') {
-                    showSuccessModal("নাম প্রয়োজন", "অর্ডার কনফার্ম করতে অনুগ্রহ করে আপনার নাম লিখুন।");
+                    showSuccessModal("নাম প্রয়োজন", "অর্ডার কনফার্ম করতে অনুগ্রহ করে আপনার নাম লিখুন।", null, true);
                 } else {
                     alert("অনুগ্রহ করে আপনার নাম লিখুন।");
                 }
@@ -2222,7 +1949,6 @@
             }, 30);
         };
 
-        /* Enrich Admin Order Cards with Customer Name, Ordered Products, and Subtotal + Delivery Charge = Total */
         function escapeHtmlText(str) {
             return String(str ?? '')
                 .replace(/&/g, '&amp;')
@@ -2249,7 +1975,7 @@
             const insideFee = Number(cfg.insideCharge || cfg.insideTk || 60);
             const outsideFee = Number(cfg.outsideCharge || cfg.outsideTk || 120);
 
-            const cards = container.querySelectorAll('.order-card, .admin-order-card, [data-order-id]');
+            const cards = container.querySelectorAll('.order-card, .admin-order-card, .modern-order-card, [data-order-id]');
             cards.forEach((card, idx) => {
                 if (card.querySelector('.admin-enriched-order-meta')) return;
 
@@ -2258,7 +1984,7 @@
                 if (idAttr) {
                     const found = orders.find(o => String(o.id) === String(idAttr));
                     if (found) orderObj = found;
-                } else if (!orderObj) {
+                } else {
                     const text = card.innerText || '';
                     const idMatch = text.match(/#(\d+)/);
                     if (idMatch) {
@@ -2275,7 +2001,7 @@
                     : (Array.isArray(orderObj.products) ? orderObj.products : []);
 
                 const distVal = String(orderObj.district || '').trim();
-                const areaVal = String(orderObj.deliveryArea || '').toLowerCase();
+                const areaVal = String(orderObj.deliveryArea || orderObj.area || '').toLowerCase();
                 const isInside = areaVal === 'inside' || distVal.toLowerCase() === 'dhaka';
                 const deliveryCharge = orderObj.deliveryFee !== undefined
                     ? Number(orderObj.deliveryFee)
@@ -2321,7 +2047,7 @@
         }
 
         function getSiteLanguage() {
-            const saved = String(localStorage.getItem('sw_site_lang') || 'bn').toLowerCase();
+            const saved = String(localStorage.getItem('sw_site_lang') || localStorage.getItem('sw_lang') || 'bn').toLowerCase();
             return saved === 'en' ? 'en' : 'bn';
         }
 
@@ -2376,7 +2102,13 @@
         function setSiteLanguage(langCode) {
             const lang = langCode === 'en' ? 'en' : 'bn';
             localStorage.setItem('sw_site_lang', lang);
+            localStorage.setItem('sw_lang', lang);
+            if (typeof pushStoreKeyToFirebase === "function") {
+                pushStoreKeyToFirebase('sw_site_lang', lang);
+            }
             applySiteLanguageUI(lang);
+            if (typeof renderCategoriesUI === "function") renderCategoriesUI();
+            if (typeof filterProducts === "function") filterProducts();
             if (typeof showSuccessModal === 'function') {
                 showSuccessModal(
                     lang === 'en' ? "Language Updated!" : "ভাষা আপডেট হয়েছে!",
