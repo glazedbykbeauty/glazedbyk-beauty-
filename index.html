@@ -1,0 +1,2487 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title id="site-title">Glazed by K-Beauty | অরিজিনাল বিউটি প্রোডাক্টের অনলাইন শপ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Nunito:ital,wght@0,400..800;1,400..800&family=Playfair+Display:ital,wght@0,500..800;1,500..800&family=Plus+Jakarta+Sans:ital,wght@0,400..800;1,400..800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style id="clean-font-only-overrides">
+        /* Font family change only — preserves existing colors, sizes, and weights */
+        body, button, input, select, textarea {
+            font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+        }
+        .district-search-field {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .district-search-field input {
+            padding-right: 34px;
+        }
+        .district-clear-btn {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 22px;
+            height: 22px;
+            border: none;
+            border-radius: 50%;
+            background: #e2e8f0;
+            color: #334155;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 0.75rem;
+            line-height: 1;
+            padding: 0;
+        }
+        .district-clear-btn:hover {
+            background: #cbd5e1;
+            color: #0f172a;
+        }
+        .delivery-area-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+        .delivery-auto-selected-badge {
+            display: none;
+            align-items: center;
+            gap: 5px;
+            background: #dcfce7;
+            color: #15803d;
+            border: 1px solid #86efac;
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            letter-spacing: 0.2px;
+        }
+        .delivery-auto-selected-badge.is-active {
+            display: inline-flex;
+        }
+        #order-delivery-area:disabled {
+            background-color: #f8fafc;
+            color: #0f172a;
+            opacity: 1;
+            cursor: not-allowed;
+        }
+        .admin-enriched-order-meta {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed #e2e8f0;
+            font-size: 0.82rem;
+            line-height: 1.5;
+        }
+        .admin-enriched-customer-name {
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        .admin-enriched-items-list {
+            margin: 4px 0 6px;
+            padding-left: 16px;
+        }
+        .admin-enriched-bill-box {
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed #cbd5e1;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar" data-i18n="topBar">অরিজিনাল বিউটি প্রোডাক্ট | ক্যাশ অন ডেলিভারি সারা বাংলাদেশে</div>
+
+    <header class="header glazed-ref-header">
+        <div class="header-main">
+            <button type="button" class="menu-trigger-btn icon-only-menu-btn" onclick="toggleMobileMenu()" aria-label="Menu">
+                <i class="fa-solid fa-bars"></i>
+            </button>
+
+            <div class="logo-area" onclick="showShopView()">
+                <img id="brand-logo" src="https://i.ibb.co/v6hM4nM/glazed-logo.png" alt="Glazed by K-Beauty" class="site-logo-img glazed-header-logo" onerror="this.src='https://via.placeholder.com/220x72/ffffff/e83e8c?text=Glazed+by+K-Beauty'">
+            </div>
+
+            <div class="header-actions glazed-header-actions">
+                <button type="button" class="header-action-icon-btn wishlist-top-btn" onclick="menuNavigate('wishlist')" aria-label="Wishlist" title="Wishlist">
+                    <i class="fa-regular fa-heart"></i>
+                    <span id="wishlist-count" class="header-mini-count" style="display:none;">0</span>
+                </button>
+                <button type="button" class="header-action-icon-btn cart-top-btn" onclick="toggleCart(true)" aria-label="Cart" title="Cart">
+                    <i class="fa-solid fa-bag-shopping"></i>
+                    <span id="cart-count" class="header-mini-count">0</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="search-bar glazed-search-bar">
+            <input type="text" id="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search products, brands &amp; offers..." onkeyup="filterProducts()">
+            <button type="button" onclick="filterProducts()" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
+        </div>
+    </header>
+
+    <aside class="mobile-menu-drawer" id="mobile-menu-drawer">
+        <div class="drawer-header">
+            <h3 id="drawer-brand-title">Glazed by K-Beauty</h3>
+            <button onclick="toggleMobileMenu()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="drawer-body">
+            <div class="drawer-menu-scroll">
+                <ul class="drawer-links-pro">
+                    <li class="drawer-item-card active-menu-card" onclick="menuNavigate('home')">
+                        <div class="d-left">
+                            <span class="d-icon-box filled"><i class="fa-solid fa-house"></i></span>
+                            <span class="d-text-group">
+                                <strong>Home</strong>
+                                <small data-i18n="homeSub">হোম পেজ</small>
+                            </span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right d-arrow"></i>
+                    </li>
+                    <li class="drawer-item-card" onclick="menuNavigate('products')">
+                        <div class="d-left">
+                            <span class="d-icon-box"><i class="fa-solid fa-bag-shopping"></i></span>
+                            <span class="d-text-group">
+                                <strong>Products</strong>
+                                <small>Explore all beauty products</small>
+                            </span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right d-arrow"></i>
+                    </li>
+                    <li class="drawer-item-card" onclick="openCategoriesDrawerSubmenu()">
+                        <div class="d-left">
+                            <span class="d-icon-box"><i class="fa-solid fa-layer-group"></i></span>
+                            <span class="d-text-group">
+                                <strong>Categories</strong>
+                                <small>Browse by category</small>
+                            </span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right d-arrow" id="cat-arrow-icon"></i>
+                    </li>
+                    <li class="drawer-item-card" onclick="menuNavigate('brands')">
+                        <div class="d-left">
+                            <span class="d-icon-box"><i class="fa-solid fa-crown"></i></span>
+                            <span class="d-text-group">
+                                <strong>Brands</strong>
+                                <small>Discover premium brands</small>
+                            </span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right d-arrow"></i>
+                    </li>
+                    <li class="drawer-item-card" onclick="menuNavigate('wishlist')">
+                        <div class="d-left">
+                            <span class="d-icon-box"><i class="fa-regular fa-heart"></i></span>
+                            <span class="d-text-group">
+                                <strong>Wishlist</strong>
+                                <small>Your favorite products</small>
+                            </span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right d-arrow"></i>
+                    </li>
+                    <li class="drawer-item-card" onclick="menuNavigate('contact')">
+                        <div class="d-left">
+                            <span class="d-icon-box"><i class="fa-solid fa-headset"></i></span>
+                            <span class="d-text-group">
+                                <strong>Contact Us</strong>
+                                <small>We're here to help</small>
+                            </span>
+                        </div>
+                        <i class="fa-solid fa-chevron-right d-arrow"></i>
+                    </li>
+                </ul>
+
+                <div class="drawer-terms-box">
+                    <div class="terms-title" onclick="toggleTermsContent()">
+                        <span>Terms &amp; Conditions</span>
+                        <i class="fa-solid fa-chevron-down" id="terms-arrow"></i>
+                    </div>
+                    <div class="terms-content" id="terms-text-content">
+                        <p>১. ডেলিভারির সময় প্রোডাক্ট চেক করে বুঝে নেবেন।</p>
+                        <p>২. ভুল বা ক্ষতিগ্রস্ত প্রোডাক্ট পেলে ২৪ ঘণ্টার মধ্যে রিপোর্ট করতে হবে।</p>
+                        <p>৩. ঢাকার ভেতরে ডেলিভারি চার্জ ৬০ টাকা এবং ঢাকার বাইরে ১২০ টাকা।</p>
+                        <div class="secret-brand-admin-btn" onclick="triggerAdminSecret()">
+                            Glazed by K-Beauty
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="drawer-overlay" id="drawer-overlay" onclick="toggleMobileMenu()"></div>
+
+    <div class="admin-login-modal" id="admin-login-modal">
+        <div class="admin-modal-header">
+            <h3><i class="fa-solid fa-lock"></i> <span data-i18n="adminAuthTitle">অ্যাডমিন অথরাইজেশন</span></h3>
+            <button onclick="closeAdminModal()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="admin-modal-body">
+            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;" data-i18n="adminAuthDesc">অ্যাডমিন প্যানেলে প্রবেশ করতে পাসওয়ার্ড দিন:</p>
+            <input type="password" id="admin-secret-pass" placeholder="Enter Admin Password" class="plain-input" style="margin-bottom:10px;">
+            <button class="acc-submit-btn" onclick="verifyAdminPassword()" data-i18n="adminEnterBtn">প্রবেশ করুন</button>
+        </div>
+    </div>
+
+    <div class="inline-admin-dashboard admin-studio-panel admin-studio-v2" id="inline-admin-dashboard" style="display:none;">
+        <div class="admin-studio-hero admin-v2-hero">
+            <div class="admin-studio-hero-top">
+                <div class="admin-studio-brand-wrap">
+                    <div class="admin-studio-logo-box">
+                        <i class="fa-solid fa-border-all"></i>
+                    </div>
+                    <div>
+                        <div class="admin-studio-title">ADMIN STUDIO</div>
+                        <div class="admin-studio-sub" id="admin-studio-brand-sub">Glazed by K-Beauty</div>
+                    </div>
+                </div>
+                <div class="admin-v2-hero-right">
+                    <span class="admin-v2-online-badge"><i class="fa-solid fa-circle"></i> ONLINE</span>
+                    <button type="button" class="admin-studio-close-btn admin-v2-close-btn" onclick="closeInlineAdmin()" title="বন্ধ করুন">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+            </div>
+
+            <div class="admin-studio-pill admin-v2-pill">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> PREMIUM STORE MANAGEMENT
+            </div>
+
+            <div class="admin-v2-welcome-block">
+                <h2 class="admin-v2-welcome-title">Welcome, Admin <span class="admin-v2-wave">👋</span></h2>
+                <p class="admin-v2-welcome-sub">Manage your store from one place.</p>
+            </div>
+        </div>
+
+        <div class="admin-dash-body admin-studio-body admin-v2-body">
+            <div id="admin-control-center-hub">
+                <div class="admin-v2-section-head">
+                    <span class="admin-cc-title">STORE OVERVIEW</span>
+                    <span class="admin-v2-live-pill">Live Dashboard</span>
+                </div>
+
+                <div class="admin-v2-overview-grid">
+                    <div class="admin-v2-stat-card" onclick="openAdminSection('tab-reports', 'Reports')">
+                        <div class="admin-v2-stat-top">
+                            <span class="admin-v2-stat-icon"><i class="fa-solid fa-wallet"></i></span>
+                            <span class="admin-v2-trend-pill" id="admin-v2-revenue-trend">+12%</span>
+                        </div>
+                        <div class="admin-v2-stat-val" id="admin-v2-total-revenue">৳0</div>
+                        <div class="admin-v2-stat-lbl">Total Revenue</div>
+                    </div>
+
+                    <div class="admin-v2-stat-card" onclick="openAdminSection('tab-orders', 'Orders')">
+                        <div class="admin-v2-stat-top">
+                            <span class="admin-v2-stat-icon"><i class="fa-solid fa-bag-shopping"></i></span>
+                        </div>
+                        <div class="admin-v2-stat-val" id="admin-v2-total-orders">0</div>
+                        <div class="admin-v2-stat-lbl">Total Orders</div>
+                    </div>
+
+                    <div class="admin-v2-stat-card" onclick="openAdminSection('tab-products', 'Products')">
+                        <div class="admin-v2-stat-top">
+                            <span class="admin-v2-stat-icon"><i class="fa-solid fa-cube"></i></span>
+                        </div>
+                        <div class="admin-v2-stat-val" id="admin-v2-total-products">0</div>
+                        <div class="admin-v2-stat-lbl">Total Products</div>
+                    </div>
+
+                    <div class="admin-v2-stat-card" onclick="openAdminSection('tab-users', 'Customers')">
+                        <div class="admin-v2-stat-top">
+                            <span class="admin-v2-stat-icon"><i class="fa-solid fa-user-group"></i></span>
+                        </div>
+                        <div class="admin-v2-stat-val" id="admin-v2-total-customers">0</div>
+                        <div class="admin-v2-stat-lbl">Total Customers</div>
+                    </div>
+                </div>
+
+                <div class="admin-v2-section-head" style="margin-top:18px;">
+                    <span class="admin-cc-title">MANAGEMENT CENTER</span>
+                    <span class="admin-v2-modules-count">13 Modules</span>
+                </div>
+
+                <div class="admin-cc-grid admin-v2-modules-grid">
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-overview', 'Overview')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-border-all"></i></span>
+                        <span class="admin-cc-label">Overview</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-orders', 'Orders')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-cart-shopping"></i></span>
+                        <span class="admin-cc-label">Orders</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-products', 'Products')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-cube"></i></span>
+                        <span class="admin-cc-label">Products</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-categories', 'Categories')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-layer-group"></i></span>
+                        <span class="admin-cc-label">Categories</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-brands', 'Brands')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-crown"></i></span>
+                        <span class="admin-cc-label">Brands</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-banners', 'Banners')">
+                        <span class="admin-cc-icon"><i class="fa-regular fa-image"></i></span>
+                        <span class="admin-cc-label">Banners</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-support', 'Support')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-headset"></i></span>
+                        <span class="admin-cc-label">Support</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-discount', 'Discounts')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-tag"></i></span>
+                        <span class="admin-cc-label">Discounts</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-reports', 'Reports')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-chart-column"></i></span>
+                        <span class="admin-cc-label">Reports</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-users', 'Customers')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-user-group"></i></span>
+                        <span class="admin-cc-label">Customers</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-activity', 'Activity')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-wave-square"></i></span>
+                        <span class="admin-cc-label">Activity</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-language', 'Language')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-language"></i></span>
+                        <span class="admin-cc-label" id="admin-lang-card-label">Language</span>
+                    </button>
+
+                    <button type="button" class="admin-cc-card admin-v2-mod-card" onclick="openAdminSection('tab-settings', 'Settings')">
+                        <span class="admin-cc-icon"><i class="fa-solid fa-gear"></i></span>
+                        <span class="admin-cc-label">Settings</span>
+                    </button>
+                </div>
+
+                <div class="admin-v2-recent-card">
+                    <div class="admin-v2-recent-head">
+                        <span class="admin-v2-recent-title">Recent Orders</span>
+                        <span class="admin-v2-recent-pending-pill" id="admin-v2-recent-pending-badge">Pending: 0</span>
+                    </div>
+                    <div id="admin-v2-recent-orders-list" class="admin-v2-recent-list"></div>
+                </div>
+
+                <div class="admin-studio-footer-note admin-v2-footer-note" id="admin-studio-footer-note">
+                    GLAZED BY K-BEAUTY<br>
+                    <span>PREMIUM ADMIN CONTROL CENTER</span>
+                </div>
+            </div>
+
+            <div id="admin-section-detail-view" style="display:none;">
+                <div class="admin-detail-topbar">
+                    <button type="button" class="admin-back-cc-btn" onclick="backToAdminControlCenter()">
+                        <i class="fa-solid fa-arrow-left"></i> Control Center
+                    </button>
+                    <span class="admin-detail-section-title" id="admin-active-section-title">Section</span>
+                </div>
+
+                <div class="dash-tabs" style="display:none;">
+                    <button class="dash-tab-btn active" data-tab="tab-overview" onclick="switchDashTab(event, 'tab-overview')">ওভারভিউ</button>
+                    <button class="dash-tab-btn" data-tab="tab-orders" onclick="switchDashTab(event, 'tab-orders')">অর্ডার ম্যানেজমেন্ট</button>
+                    <button class="dash-tab-btn" data-tab="tab-products" onclick="switchDashTab(event, 'tab-products')">প্রোডাক্ট</button>
+                    <button class="dash-tab-btn" data-tab="tab-categories" onclick="switchDashTab(event, 'tab-categories')">ক্যাটাগরি</button>
+                    <button class="dash-tab-btn" data-tab="tab-brands" onclick="switchDashTab(event, 'tab-brands')">ব্র্যান্ড</button>
+                    <button class="dash-tab-btn" data-tab="tab-banners" onclick="switchDashTab(event, 'tab-banners')">ব্যানার</button>
+                    <button class="dash-tab-btn" data-tab="tab-support" onclick="switchDashTab(event, 'tab-support')">সাপোর্ট লিংক</button>
+                    <button class="dash-tab-btn" data-tab="tab-discount" onclick="switchDashTab(event, 'tab-discount')">ডিসকাউন্ট</button>
+                    <button class="dash-tab-btn" data-tab="tab-reports" onclick="switchDashTab(event, 'tab-reports')">রিপোর্ট</button>
+                    <button class="dash-tab-btn" data-tab="tab-users" onclick="switchDashTab(event, 'tab-users')">ইউজার্স</button>
+                    <button class="dash-tab-btn" data-tab="tab-activity" onclick="switchDashTab(event, 'tab-activity')">অ্যাক্টিভিটি</button>
+                    <button class="dash-tab-btn" data-tab="tab-language" onclick="switchDashTab(event, 'tab-language')">ভাষা</button>
+                    <button class="dash-tab-btn" data-tab="tab-settings" onclick="switchDashTab(event, 'tab-settings')">সেটিংস</button>
+                </div>
+
+                <div id="tab-activity" class="dash-tab-content">
+                    <div class="prod-section-header-row">
+                        <h4 class="prod-main-heading">Live User Activity</h4>
+                        <span class="prod-new-pill" id="activity-live-count-pill">0 Online</span>
+                    </div>
+
+                    <div class="prod-top-stats-grid" style="margin-bottom:12px;">
+                        <div class="prod-stat-card stat-green">
+                            <div class="prod-stat-icon"><i class="fa-solid fa-circle-dot"></i></div>
+                            <div class="prod-stat-val" id="act-online-count">00</div>
+                            <div class="prod-stat-lbl">Currently On Site</div>
+                        </div>
+                        <div class="prod-stat-card stat-pink">
+                            <div class="prod-stat-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                            <div class="prod-stat-val" id="act-total-sessions">00</div>
+                            <div class="prod-stat-lbl">Tracked Visitors</div>
+                        </div>
+                    </div>
+
+                    <div class="prod-form-card" style="padding:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                            <div class="prod-step-title" style="margin-bottom:0;">
+                                <i class="fa-solid fa-users-viewfinder"></i> Visitor Entry, Exit &amp; Time Spent
+                            </div>
+                            <button type="button" id="clear-activity-log-btn" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; padding:5px 10px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">
+                                <i class="fa-solid fa-trash-can"></i> Clear History
+                            </button>
+                        </div>
+                        <div id="admin-activity-list-box"></div>
+                    </div>
+                </div>
+
+                <div id="tab-language" class="dash-tab-content">
+                    <div class="prod-form-card">
+                        <div class="prod-step-title">
+                            <i class="fa-solid fa-language"></i> <span data-i18n="langModuleTitle">Site Language Change (ভাষা পরিবর্তন)</span>
+                        </div>
+                        <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:14px;" data-i18n="langModuleDesc">
+                            বাংলা সিলেক্ট করলে সাইটের টেক্সট বাংলায় দেখাবে, আর English সিলেক্ট করলে সাইটের টেক্সট ইংলিশে দেখাবে।
+                        </p>
+
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:14px;">
+                            <button type="button" id="lang-choice-bn" class="acc-submit-btn" style="margin-top:0; padding:12px;" onclick="setSiteLanguage('bn')">
+                                <i class="fa-solid fa-check" id="lang-check-bn" style="display:none;"></i> বাংলা (Bangla)
+                            </button>
+                            <button type="button" id="lang-choice-en" class="acc-submit-btn" style="margin-top:0; padding:12px; background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1;" onclick="setSiteLanguage('en')">
+                                <i class="fa-solid fa-check" id="lang-check-en" style="display:none;"></i> English
+                            </button>
+                        </div>
+
+                        <div style="font-size:0.8rem; color:#475569; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px;">
+                            <strong data-i18n="currentLangLabel">বর্তমান ভাষা:</strong>
+                            <span id="current-lang-status-text" style="font-weight:800; color:var(--pink-primary);">বাংলা (Bangla)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-overview" class="dash-tab-content active">
+                    <h4 class="admin-overview-heading">Order Overview</h4>
+                    <div class="admin-status-grid">
+                        <div class="admin-status-card status-approved">
+                            <div class="admin-status-icon"><i class="fa-regular fa-circle-check"></i></div>
+                            <div class="admin-status-count" id="admin-count-approved">00</div>
+                            <div class="admin-status-label">Approved Orders</div>
+                        </div>
+                        <div class="admin-status-card status-pending">
+                            <div class="admin-status-icon"><i class="fa-regular fa-clock"></i></div>
+                            <div class="admin-status-count" id="admin-count-pending">00</div>
+                            <div class="admin-status-label">Pending Orders</div>
+                        </div>
+                        <div class="admin-status-card status-delivered">
+                            <div class="admin-status-icon"><i class="fa-solid fa-truck-fast"></i></div>
+                            <div class="admin-status-count" id="admin-count-delivered">00</div>
+                            <div class="admin-status-label">Delivered Orders</div>
+                        </div>
+                        <div class="admin-status-card status-rejected">
+                            <div class="admin-status-icon"><i class="fa-regular fa-circle-xmark"></i></div>
+                            <div class="admin-status-count" id="admin-count-rejected">00</div>
+                            <div class="admin-status-label">Rejected Orders</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="tab-orders" class="dash-tab-content">
+                    <div class="order-filter-pills" id="admin-order-filter-pills">
+                        <button type="button" class="ord-pill-btn pill-all active" onclick="setAdminOrderFilter('All', this)">All</button>
+                        <button type="button" class="ord-pill-btn pill-pending" onclick="setAdminOrderFilter('Pending', this)">Pending</button>
+                        <button type="button" class="ord-pill-btn pill-delivered" onclick="setAdminOrderFilter('Delivered', this)">Delivered</button>
+                        <button type="button" class="ord-pill-btn pill-rejected" onclick="setAdminOrderFilter('Rejected', this)">Rejected</button>
+                    </div>
+
+                    <div class="order-search-box">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="admin-order-search-input" placeholder="Search by ID, phone, address, or product..." onkeyup="renderAdminOrdersSection()">
+                    </div>
+
+                    <h4 class="order-tracking-heading">Order Tracking &amp; Management</h4>
+                    <div id="admin-orders-container"></div>
+                </div>
+
+                <div id="tab-products" class="dash-tab-content">
+                    <div class="prod-top-stats-grid">
+                        <div class="prod-stat-card stat-pink">
+                            <div class="prod-stat-icon"><i class="fa-solid fa-box-open"></i></div>
+                            <div class="prod-stat-val" id="admin-prod-total-count">00</div>
+                            <div class="prod-stat-lbl">Total Products</div>
+                        </div>
+                        <div class="prod-stat-card stat-green">
+                            <div class="prod-stat-icon"><i class="fa-regular fa-circle-check"></i></div>
+                            <div class="prod-stat-val" id="admin-prod-avail-count">00</div>
+                            <div class="prod-stat-lbl">Available Products</div>
+                        </div>
+                    </div>
+
+                    <div class="prod-section-header-row">
+                        <h4 class="prod-main-heading">Product Management</h4>
+                        <span class="prod-new-pill">NEW</span>
+                    </div>
+
+                    <div class="prod-form-card">
+                        <div class="prod-step-title">01 · Basic Information</div>
+                        <div class="acc-input-group">
+                            <label>Product Name *</label>
+                            <input type="text" id="ap-name" placeholder="e.g., Beauty of Joseon Dynasty Cream" class="plain-input">
+                        </div>
+                        <div class="prod-two-col-grid">
+                            <div class="acc-input-group" style="margin-bottom:0;">
+                                <label>Brand *</label>
+                                <select id="ap-brand-select" class="plain-input"></select>
+                            </div>
+                            <div class="acc-input-group" style="margin-bottom:0;">
+                                <label>Category *</label>
+                                <select id="ap-cat" class="plain-input"></select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="prod-form-card">
+                        <div class="prod-step-title">02 · Pricing &amp; Stock</div>
+                        <div class="prod-two-col-grid" style="margin-bottom:12px;">
+                            <div class="acc-input-group" style="margin-bottom:0;">
+                                <label>মূল্য ৳ *</label>
+                                <input type="number" id="ap-price" placeholder="550" class="plain-input">
+                            </div>
+                            <div class="acc-input-group" style="margin-bottom:0;">
+                                <label>ক্রয়মূল্য (৳)</label>
+                                <input type="number" id="ap-cost" placeholder="350" class="plain-input">
+                            </div>
+                        </div>
+
+                        <div class="acc-input-group" style="margin-bottom:12px;">
+                            <label>Stock Status</label>
+                            <input type="hidden" id="ap-stock" value="Available">
+                            <div class="prod-status-pills">
+                                <button type="button" class="p-status-pill st-avail active" onclick="selectNewProductStatus('Available', this)">Available</button>
+                                <button type="button" class="p-status-pill st-coming" onclick="selectNewProductStatus('Coming Soon', this)">Coming Soon</button>
+                                <button type="button" class="p-status-pill st-stockout" onclick="selectNewProductStatus('Stock Out', this)">Stock Out</button>
+                            </div>
+                        </div>
+
+                        <label class="prod-new-arrival-box" style="margin-bottom:10px;">
+                            <input type="checkbox" id="ap-is-new">
+                            <i class="fa-regular fa-star"></i>
+                            <span>New Arrival</span>
+                        </label>
+
+                        <div class="prod-rating-control-box">
+                            <label class="prod-rating-toggle-row">
+                                <input type="checkbox" id="ap-rating-enabled">
+                                <span>Show Star Rating on this product</span>
+                            </label>
+                            <div class="prod-two-col-grid" style="margin-top:8px;">
+                                <div class="acc-input-group" style="margin-bottom:0;">
+                                    <label>Star Rating (1 - 5)</label>
+                                    <input type="number" id="ap-rating-score" min="0" max="5" step="0.1" placeholder="4.8" class="plain-input">
+                                </div>
+                                <div class="acc-input-group" style="margin-bottom:0;">
+                                    <label>Review Count</label>
+                                    <input type="number" id="ap-rating-count" min="0" step="1" placeholder="24" class="plain-input">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="prod-form-card">
+                        <div class="prod-step-title">03 · Product Gallery</div>
+
+                        <div class="prod-main-dropzone">
+                            <div class="prod-dropzone-icon"><i class="fa-solid fa-cloud-arrow-up"></i></div>
+                            <div class="prod-dropzone-title">Main Product Image *</div>
+                            <div class="prod-dropzone-sub">Upload photo or paste URL link</div>
+                            <label for="ap-img-file" class="prod-choose-img-btn">
+                                <i class="fa-solid fa-image"></i> Choose Image
+                            </label>
+                            <input type="file" id="ap-img-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'ap-img', 'ap-img-preview')">
+                            <input type="text" id="ap-img" placeholder="অথবা ছবির URL লিংক পেস্ট করুন..." class="plain-input prod-url-mini-input">
+                            <img id="ap-img-preview" class="admin-photo-preview" style="display:none; margin:8px auto 0;" alt="Preview">
+                        </div>
+
+                        <div class="prod-add-imgs-label">Additional Images (Optional)</div>
+                        <div class="prod-additional-grid">
+                            <div class="prod-sub-img-box">
+                                <label for="ap-img2-file" class="prod-sub-trigger">
+                                    <i class="fa-regular fa-image"></i>
+                                    <span>Image 1</span>
+                                </label>
+                                <input type="file" id="ap-img2-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'ap-img2', 'ap-img2-preview')">
+                                <input type="text" id="ap-img2" placeholder="URL 1" class="plain-input prod-sub-url-input">
+                                <span class="prod-sub-hint">Optional</span>
+                                <img id="ap-img2-preview" class="prod-mini-thumb" style="display:none;" alt="Img 1">
+                            </div>
+                            <div class="prod-sub-img-box">
+                                <label for="ap-img3-file" class="prod-sub-trigger">
+                                    <i class="fa-regular fa-image"></i>
+                                    <span>Image 2</span>
+                                </label>
+                                <input type="file" id="ap-img3-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'ap-img3', 'ap-img3-preview')">
+                                <input type="text" id="ap-img3" placeholder="URL 2" class="plain-input prod-sub-url-input">
+                                <span class="prod-sub-hint">Optional</span>
+                                <img id="ap-img3-preview" class="prod-mini-thumb" style="display:none;" alt="Img 2">
+                            </div>
+                            <div class="prod-sub-img-box">
+                                <div class="prod-sub-trigger" onclick="document.getElementById('ap-img2').focus()">
+                                    <i class="fa-solid fa-link"></i>
+                                    <span>Gallery/URL</span>
+                                </div>
+                                <span class="prod-sub-hint">Gallery &amp; URL</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="prod-form-card">
+                        <div class="prod-step-title">04 · Product Description</div>
+                        <textarea id="ap-desc" rows="3" placeholder="Write product details..." class="plain-input" style="resize:vertical;"></textarea>
+                    </div>
+
+                    <button type="button" class="acc-submit-btn prod-publish-btn" onclick="addNewProductByAdmin()">
+                        <i class="fa-solid fa-circle-check"></i> প্রোডাক্ট পাবলিশ করুন
+                    </button>
+
+                    <div class="prod-list-header-row">
+                        <h4 class="prod-list-title">বর্তমান প্রোডাক্ট লিস্ট</h4>
+                        <span class="prod-all-pill">All</span>
+                    </div>
+
+                    <div class="order-search-box" style="margin-bottom:12px;">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="admin-prod-search-input" placeholder="Search products..." onkeyup="renderAdminProductListSection()">
+                    </div>
+
+                    <div id="admin-product-list-box"></div>
+                </div>
+
+                <div id="tab-categories" class="dash-tab-content">
+                    <div class="prod-section-header-row">
+                        <h4 class="prod-main-heading">ক্যাটাগরি ম্যানেজমেন্ট</h4>
+                        <span class="prod-manage-badge">Manage</span>
+                    </div>
+
+                    <div class="prod-form-card">
+                        <div class="prod-step-title">নতুন ক্যাটাগরি যোগ করুন</div>
+                        <div class="acc-input-group">
+                            <label>ক্যাটাগরির নাম *</label>
+                            <input type="text" id="new-cat-name" placeholder="নতুন ক্যাটাগরির নাম" class="plain-input" oninput="updateFontStyleHelperPreview('category')">
+                        </div>
+                        <div class="acc-input-group">
+                            <label><i class="fa-solid fa-font"></i> Category Font Style</label>
+                            <select id="new-cat-font-style" class="plain-input" onchange="applySectionFontStyle('category', this.value)">
+                                <option value="normal">Normal (Default)</option>
+                                <option value="hind-siliguri">Hind Siliguri (Clean Bangla/Modern)</option>
+                                <option value="serif-elegant">Playfair Serif (Editorial)</option>
+                                <option value="modern-bold">Space Grotesk (Modern Tech)</option>
+                                <option value="italic-chic">Playfair Italic (Chic)</option>
+                                <option value="playful-rounded">Nunito Rounded (Soft &amp; Friendly)</option>
+                            </select>
+                            <div id="cat-font-helper-preview" class="font-style-helper-box" style="margin-top:8px; padding:8px 10px; border:1px dashed #cbd5e1; border-radius:8px; background:#f8fafc; font-size:0.86rem;">
+                                Preview: Skincare &amp; K-Beauty Category
+                            </div>
+                        </div>
+                        <div class="acc-input-group" style="margin-bottom:10px;">
+                            <label>ছবির URL অথবা Gallery থেকে সিলেক্ট করুন</label>
+                            <div class="photo-input-combo">
+                                <input type="text" id="new-cat-img" placeholder="ছবির URL লিংক দিন..." class="plain-input" oninput="refreshNewMediaCropper('cat')">
+                                <label for="new-cat-img-file" class="gallery-upload-btn">
+                                    <i class="fa-solid fa-images"></i> Gallery
+                                </label>
+                                <input type="file" id="new-cat-img-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'new-cat-img', 'new-cat-img-preview')">
+                            </div>
+                            <img id="new-cat-img-preview" class="admin-photo-preview" style="display:none;" alt="Category Preview">
+
+                            <div id="new-cat-cropper-box" class="media-cropper-box" style="display:none;">
+                                <div class="media-cropper-head">
+                                    <span><i class="fa-solid fa-crop-simple"></i> ফ্রেমে ছবি ছোট-বড় ও সরিয়ে বসান</span>
+                                    <button type="button" class="media-cropper-reset-btn" onclick="resetNewMediaCropper('cat')">রিসেট</button>
+                                </div>
+                                <div class="media-crop-stage cat-crop-stage">
+                                    <img id="new-cat-crop-img" src="" alt="Category Frame">
+                                </div>
+                                <div class="media-crop-controls">
+                                    <div class="media-crop-slider-row">
+                                        <label>সাইজ (Zoom): <span id="new-cat-scale-val">100%</span></label>
+                                        <input type="range" id="new-cat-scale" min="50" max="220" value="100" oninput="updateNewMediaCropper('cat')">
+                                    </div>
+                                    <div class="media-crop-slider-row">
+                                        <label>বাম-ডান (X): <span id="new-cat-x-val">0%</span></label>
+                                        <input type="range" id="new-cat-x" min="-100" max="100" value="0" oninput="updateNewMediaCropper('cat')">
+                                    </div>
+                                    <div class="media-crop-slider-row">
+                                        <label>উপরে-নিচে (Y): <span id="new-cat-y-val">0%</span></label>
+                                        <input type="range" id="new-cat-y" min="-100" max="100" value="0" oninput="updateNewMediaCropper('cat')">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="acc-submit-btn" style="margin-top:4px;" onclick="addNewCategory()">+ নতুন ক্যাটাগরি যোগ করুন</button>
+                    </div>
+
+                    <div class="prod-list-header-row">
+                        <h4 class="prod-list-title">বর্তমান ক্যাটাগরিগুলো</h4>
+                        <span class="prod-all-pill">All</span>
+                    </div>
+                    <div id="admin-category-list-box"></div>
+                </div>
+
+                <div id="tab-brands" class="dash-tab-content">
+                    <h4>নতুন ব্র্যান্ড যোগ করুন</h4>
+                    <div class="prod-form-card" style="margin-bottom:14px;">
+                        <div class="acc-input-group">
+                            <label>ব্র্যান্ডের নাম *</label>
+                            <input type="text" id="new-brand-name-input" placeholder="ব্র্যান্ডের নাম (যেমন: Anua)" class="plain-input" oninput="updateFontStyleHelperPreview('brand')">
+                        </div>
+                        <div class="acc-input-group">
+                            <label><i class="fa-solid fa-font"></i> Brand Font Style</label>
+                            <select id="new-brand-font-style" class="plain-input" onchange="applySectionFontStyle('brand', this.value)">
+                                <option value="normal">Normal (Default)</option>
+                                <option value="hind-siliguri">Hind Siliguri (Clean Bangla/Modern)</option>
+                                <option value="serif-elegant">Playfair Serif (Editorial)</option>
+                                <option value="modern-bold">Space Grotesk (Modern Tech)</option>
+                                <option value="italic-chic">Playfair Italic (Chic)</option>
+                                <option value="playful-rounded">Nunito Rounded (Soft &amp; Friendly)</option>
+                            </select>
+                            <div id="brand-font-helper-preview" class="font-style-helper-box" style="margin-top:8px; padding:8px 10px; border:1px dashed #cbd5e1; border-radius:8px; background:#f8fafc; font-size:0.86rem;">
+                                Preview: Beauty of Joseon · Anua · COSRX
+                            </div>
+                        </div>
+                        <div class="acc-input-group">
+                            <label>ব্র্যান্ড স্ট্যাটাস *</label>
+                            <select id="new-brand-status-select" class="plain-input">
+                                <option value="Available">Available (Explore)</option>
+                                <option value="Coming Soon">Coming Soon</option>
+                                <option value="Stock Out">Stock Out</option>
+                            </select>
+                        </div>
+                        <div class="acc-input-group" style="margin-bottom:10px;">
+                            <label>ব্র্যান্ড ছবির URL অথবা Gallery থেকে সিলেক্ট করুন</label>
+                            <div class="photo-input-combo">
+                                <input type="text" id="new-brand-img-input" placeholder="ব্র্যান্ড ছবির URL দিন বা Gallery থেকে নিন" class="plain-input" oninput="refreshNewMediaCropper('brand')">
+                                <label for="new-brand-img-file" class="gallery-upload-btn">
+                                    <i class="fa-solid fa-images"></i> Gallery
+                                </label>
+                                <input type="file" id="new-brand-img-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'new-brand-img-input', 'new-brand-img-preview')">
+                            </div>
+                            <img id="new-brand-img-preview" class="admin-photo-preview" style="display:none;" alt="Brand Preview">
+
+                            <div id="new-brand-cropper-box" class="media-cropper-box" style="display:none;">
+                                <div class="media-cropper-head">
+                                    <span><i class="fa-solid fa-crop-simple"></i> ফ্রেমে ছবি ছোট-বড় ও সরিয়ে বসান</span>
+                                    <button type="button" class="media-cropper-reset-btn" onclick="resetNewMediaCropper('brand')">রিসেট</button>
+                                </div>
+                                <div class="media-crop-stage brand-crop-stage">
+                                    <img id="new-brand-crop-img" src="" alt="Brand Frame">
+                                </div>
+                                <div class="media-crop-controls">
+                                    <div class="media-crop-slider-row">
+                                        <label>সাইজ (Zoom): <span id="new-brand-scale-val">100%</span></label>
+                                        <input type="range" id="new-brand-scale" min="50" max="220" value="100" oninput="updateNewMediaCropper('brand')">
+                                    </div>
+                                    <div class="media-crop-slider-row">
+                                        <label>বাম-ডান (X): <span id="new-brand-x-val">0%</span></label>
+                                        <input type="range" id="new-brand-x" min="-100" max="100" value="0" oninput="updateNewMediaCropper('brand')">
+                                    </div>
+                                    <div class="media-crop-slider-row">
+                                        <label>উপরে-নিচে (Y): <span id="new-brand-y-val">0%</span></label>
+                                        <input type="range" id="new-brand-y" min="-100" max="100" value="0" oninput="updateNewMediaCropper('brand')">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="button" class="acc-submit-btn" style="margin-top:4px; background:var(--pink-primary); color:white;" onclick="addNewBrandByAdmin()">+ যোগ</button>
+                    </div>
+                    <div id="admin-brand-list-box" style="margin-bottom:16px;"></div>
+
+                    <div class="prod-form-card" id="admin-brand-hero-rename-card" style="margin-bottom:16px;">
+                        <div class="prod-step-title"><i class="fa-solid fa-pen-to-square"></i> Brand Hero Banner Rename</div>
+                        <div class="acc-input-group">
+                            <label>Kicker / Tagline</label>
+                            <input type="text" id="bh-kicker-input" class="plain-input" placeholder="OUR BRANDS">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>Main Heading</label>
+                            <input type="text" id="bh-title-input" class="plain-input" placeholder="Discover K-Beauty Brands">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>Subtitle</label>
+                            <input type="text" id="bh-sub-input" class="plain-input" placeholder="Your trusted Korean skincare collections in one place">
+                        </div>
+                        <div class="acc-input-group" style="margin-bottom:10px;">
+                            <label>Count Line ({brands}, {products})</label>
+                            <input type="text" id="bh-count-tpl-input" class="plain-input" placeholder="{brands}টি ব্র্যান্ডের {products}টি প্রোডাক্ট — পছন্দের ব্র্যান্ডে ক্লিক করে সব পণ্য দেখুন">
+                        </div>
+                        <button type="button" class="acc-submit-btn" onclick="saveBrandHeroTextConfig()">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Hero Text
+                        </button>
+                    </div>
+                </div>
+
+                <div id="tab-banners" class="dash-tab-content">
+                    <div class="prod-form-card" style="margin-bottom:16px;">
+                        <div class="prod-step-title"><i class="fa-regular fa-images"></i> স্লাইডার ব্যানার যুক্ত করুন</div>
+                        <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                            <input type="text" id="new-banner-url" placeholder="নতুন ব্যানার ছবির URL দিন" class="plain-input" style="flex:1; min-width:140px;" oninput="refreshNewMediaCropper('banner')">
+                            <label for="new-banner-img-file" class="gallery-upload-btn" style="padding:8px 11px; font-size:0.78rem;">
+                                <i class="fa-solid fa-images"></i> Gallery
+                            </label>
+                            <input type="file" id="new-banner-img-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'new-banner-url', 'new-banner-img-preview')">
+                            <button type="button" style="background:var(--pink-primary); color:white; border:none; padding:0 15px; border-radius:8px; cursor:pointer; font-weight:bold;" onclick="addBannerImage()">+ যুক্ত</button>
+                        </div>
+                        <img id="new-banner-img-preview" class="admin-photo-preview" style="display:none; margin-bottom:10px;" alt="Banner Preview">
+
+                        <div id="new-banner-cropper-box" class="media-cropper-box" style="display:none; margin-bottom:12px;">
+                            <div class="media-cropper-head">
+                                <span><i class="fa-solid fa-crop-simple"></i> ব্যানার ফ্রেমে ছবি ছোট-বড় ও সরিয়ে বসান</span>
+                                <button type="button" class="media-cropper-reset-btn" onclick="resetNewMediaCropper('banner')">রিসেট</button>
+                            </div>
+                            <div class="media-crop-stage banner-crop-stage">
+                                <img id="new-banner-crop-img" src="" alt="Banner Frame">
+                            </div>
+                            <div class="media-crop-controls">
+                                <div class="media-crop-slider-row">
+                                    <label>সাইজ (Zoom): <span id="new-banner-scale-val">100%</span></label>
+                                    <input type="range" id="new-banner-scale" min="50" max="220" value="100" oninput="updateNewMediaCropper('banner')">
+                                </div>
+                                <div class="media-crop-slider-row">
+                                    <label>বাম-ডান (X): <span id="new-banner-x-val">0%</span></label>
+                                    <input type="range" id="new-banner-x" min="-100" max="100" value="0" oninput="updateNewMediaCropper('banner')">
+                                </div>
+                                <div class="media-crop-slider-row">
+                                    <label>উপরে-নিচে (Y): <span id="new-banner-y-val">0%</span></label>
+                                    <input type="range" id="new-banner-y" min="-100" max="100" value="0" oninput="updateNewMediaCropper('banner')">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="admin-banner-list-box"></div>
+                    </div>
+
+                    <div class="prod-form-card">
+                        <div class="prod-step-title"><i class="fa-solid fa-image"></i> হোমপেজ লোগো (Page Logo) ও সাইজ</div>
+                        <div class="acc-input-group">
+                            <label>পেজ লোগোর ছবি আপলোড বা URL দিন</label>
+                            <div class="photo-input-combo">
+                                <input type="text" id="banner-page-logo-url" placeholder="পেজ লোগোর ছবির URL দিন..." class="plain-input">
+                                <label for="banner-page-logo-file" class="gallery-upload-btn">
+                                    <i class="fa-solid fa-images"></i> Upload
+                                </label>
+                                <input type="file" id="banner-page-logo-file" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'banner-page-logo-url', 'banner-page-logo-preview')">
+                            </div>
+                            <img id="banner-page-logo-preview" class="admin-photo-preview" style="display:none; max-height:64px;" alt="Page Logo Preview">
+                        </div>
+
+                        <div class="logo-size-control-box">
+                            <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.84rem; font-weight:700;">
+                                <span>লোগো সাইজ (ছোট / বড় করুন)</span>
+                                <span id="page-logo-size-label" style="color:var(--pink-primary);">64px</span>
+                            </div>
+                            <input type="range" id="page-logo-size-range" class="logo-size-range" min="36" max="110" value="64" oninput="previewPageLogoSize(this.value)">
+                        </div>
+
+                        <button type="button" class="acc-submit-btn" onclick="saveBannerPageLogoSettings()">
+                            <i class="fa-solid fa-floppy-disk"></i> পেজ লোগো ও সাইজ সেভ করুন
+                        </button>
+                    </div>
+                </div>
+
+                <div id="tab-support" class="dash-tab-content">
+                    <div class="prod-form-card">
+                        <div class="prod-step-title"><i class="fa-solid fa-headset"></i> সাপোর্ট ও সোশ্যাল মিডিয়া লিংক</div>
+                        <div class="acc-input-group">
+                            <label><i class="fa-solid fa-font"></i> FB / WhatsApp / Messenger Support Font Style</label>
+                            <select id="sup-font-style" class="plain-input" onchange="applySectionFontStyle('support', this.value)">
+                                <option value="normal">Normal (Default)</option>
+                                <option value="hind-siliguri">Hind Siliguri (Clean Bangla/Modern)</option>
+                                <option value="serif-elegant">Playfair Serif (Editorial)</option>
+                                <option value="modern-bold">Space Grotesk (Modern Tech)</option>
+                                <option value="italic-chic">Playfair Italic (Chic)</option>
+                                <option value="playful-rounded">Nunito Rounded (Soft &amp; Friendly)</option>
+                            </select>
+                            <div id="support-font-helper-preview" class="font-style-helper-box" style="margin-top:8px; padding:8px 10px; border:1px dashed #cbd5e1; border-radius:8px; background:#f8fafc; font-size:0.86rem;">
+                                Preview: WhatsApp · Messenger · Facebook Support
+                            </div>
+                        </div>
+                        <div class="acc-input-group">
+                            <label>Support WhatsApp Link</label>
+                            <input type="text" id="sup-wa" placeholder="https://wa.me/8801..." class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>Support Messenger Link</label>
+                            <input type="text" id="sup-messenger" placeholder="https://m.me/yourpage" class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>Facebook Page Link</label>
+                            <input type="text" id="soc-fb" placeholder="https://facebook.com/..." class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>WhatsApp Link</label>
+                            <input type="text" id="soc-wa" placeholder="https://wa.me/8801..." class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>Messenger Link</label>
+                            <input type="text" id="soc-messenger" placeholder="https://m.me/..." class="plain-input">
+                        </div>
+                        <button type="button" class="acc-submit-btn" onclick="saveSocialLinks()">লিংক সেভ করুন</button>
+                    </div>
+                </div>
+
+                <div id="tab-discount" class="dash-tab-content">
+                    <div class="discount-box-card">
+                        <div class="discount-box-title"><i class="fa-solid fa-font"></i> Discount Section Font Style</div>
+                        <div class="discount-box-sub">ডিসকাউন্ট ব্যাজ, অফার টেক্সট ও প্রাইস অফারের জন্য Font Style সিলেক্ট করুন।</div>
+                        <div class="acc-input-group" style="margin-bottom:0;">
+                            <select id="discount-font-style" class="plain-input" onchange="applySectionFontStyle('discount', this.value)">
+                                <option value="normal">Normal (Default)</option>
+                                <option value="hind-siliguri">Hind Siliguri (Clean Bangla/Modern)</option>
+                                <option value="serif-elegant">Playfair Serif (Editorial)</option>
+                                <option value="modern-bold">Space Grotesk (Modern Tech)</option>
+                                <option value="italic-chic">Playfair Italic (Chic)</option>
+                                <option value="playful-rounded">Nunito Rounded (Soft &amp; Friendly)</option>
+                            </select>
+                            <div id="discount-font-helper-preview" class="font-style-helper-box" style="margin-top:8px; padding:8px 10px; border:1px dashed #cbd5e1; border-radius:8px; background:#f8fafc; font-size:0.86rem;">
+                                Preview: 15% OFF · Save ৳100 Special Offer
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="discount-box-card">
+                        <div class="discount-box-title"><i class="fa-solid fa-tags"></i> সব প্রোডাক্টে একসাথে ডিসকাউন্ট (%) দিন</div>
+                        <div class="discount-box-sub">শতাংশ (%) লিখলে সব প্রোডাক্টে নতুন দাম আপডেট হবে এবং প্রোডাক্ট কার্ড ও ডিটেইলস পেজে পুরনো দাম কেটে ডিসকাউন্ট দাম ও <b>% OFF</b> ব্যাজ দেখাবে।</div>
+                        <div class="discount-all-row">
+                            <input type="number" id="all-discount-percent-input" min="0" max="99" placeholder="যেমন: 15 (%)" class="plain-input">
+                            <button type="button" class="acc-submit-btn discount-apply-all-btn" onclick="applyDiscountToAllProducts()">সব প্রোডাক্টে Apply</button>
+                            <button type="button" class="discount-clear-all-btn" onclick="removeDiscountFromAllProducts()">সব রিমুভ</button>
+                        </div>
+                    </div>
+
+                    <div class="discount-box-card flat-sar-box-card">
+                        <div class="discount-box-title"><i class="fa-solid fa-bangladeshi-taka-sign"></i> সব প্রোডাক্টে একসাথে ডাইরেক্ট টাকা ছাড় (৳) দিন</div>
+                        <div class="discount-box-sub">যত টাকা ছাড় দিতে চান তা লিখুন (যেমন: 50 বা 100)। সব প্রোডাক্টের আসল দাম থেকে সরাসরি ওই টাকা কমে যাবে এবং কার্ডে সুন্দর <b>৳ ছাড়</b> ব্যাজ দেখাবে।</div>
+                        <div class="discount-all-row">
+                            <input type="number" id="all-discount-flat-input" min="0" placeholder="যেমন: 50 বা 100 (৳)" class="plain-input">
+                            <button type="button" class="acc-submit-btn flat-sar-apply-btn" onclick="applyFlatDiscountToAllProducts()">সব প্রোডাক্টে ছাড় দিন</button>
+                            <button type="button" class="discount-clear-all-btn" onclick="removeAllOffersFromAllProducts()">সব অফার রিমুভ</button>
+                        </div>
+                    </div>
+
+                    <div class="discount-box-card">
+                        <div class="discount-box-title"><i class="fa-solid fa-percent"></i> সিঙ্গেল প্রোডাক্টে % ডিসকাউন্ট অথবা ৳ টাকা ছাড় দিন / এডিট / রিমুভ করুন</div>
+                        <div class="discount-box-sub">যেকোনো প্রোডাক্টের পাশে <b>% OFF</b> অথবা সরাসরি <b>৳ ছাড়</b> লিখে সেভ করুন, অথবা <b>Remove</b> চাপুন।</div>
+                        <div id="admin-discount-products-list"></div>
+                    </div>
+                </div>
+
+                <div id="tab-reports" class="dash-tab-content">
+                    <h4 class="report-main-heading">বিক্রয় ও আর্থিক রিপোর্ট</h4>
+
+                    <div class="modern-report-grid">
+                        <div class="mod-rep-card rep-pink">
+                            <div class="mod-rep-icon"><i class="fa-solid fa-chart-line"></i></div>
+                            <div class="mod-rep-label">আজকের বিক্রয়</div>
+                            <div class="mod-rep-val" id="rep-today">৳0</div>
+                        </div>
+                        <div class="mod-rep-card rep-purple">
+                            <div class="mod-rep-icon"><i class="fa-solid fa-calendar-week"></i></div>
+                            <div class="mod-rep-label">সাপ্তাহিক বিক্রয়</div>
+                            <div class="mod-rep-val" id="rep-week">৳0</div>
+                        </div>
+                        <div class="mod-rep-card rep-blue">
+                            <div class="mod-rep-icon"><i class="fa-solid fa-calendar-days"></i></div>
+                            <div class="mod-rep-label">মাসিক বিক্রয়</div>
+                            <div class="mod-rep-val" id="rep-monthly">৳0</div>
+                        </div>
+                        <div class="mod-rep-card rep-amber">
+                            <div class="mod-rep-icon"><i class="fa-regular fa-clock"></i></div>
+                            <div class="mod-rep-label">পেন্ডিং অ্যামাউন্ট</div>
+                            <div class="mod-rep-val" id="rep-pending">৳0</div>
+                        </div>
+                        <div class="mod-rep-card rep-green">
+                            <div class="mod-rep-icon"><i class="fa-regular fa-circle-check"></i></div>
+                            <div class="mod-rep-label">অ্যাপ্রুভড অ্যামাউন্ট</div>
+                            <div class="mod-rep-val" id="rep-approved">৳0</div>
+                        </div>
+                        <div class="mod-rep-card rep-red">
+                            <div class="mod-rep-icon"><i class="fa-regular fa-circle-xmark"></i></div>
+                            <div class="mod-rep-label">রিজেক্টেড অ্যামাউন্ট</div>
+                            <div class="mod-rep-val" id="rep-rejected">৳0</div>
+                        </div>
+                    </div>
+
+                    <div class="report-section-card">
+                        <div class="report-sec-head">
+                            <span class="report-sec-title">পেন্ডিং অর্ডার তালিকা</span>
+                            <span class="report-sec-pill pill-st-pending">Pending</span>
+                        </div>
+                        <div id="report-pending-list"></div>
+                    </div>
+
+                    <div class="report-section-card">
+                        <div class="report-sec-head">
+                            <span class="report-sec-title">অ্যাপ্রুভড অর্ডার তালিকা</span>
+                            <span class="report-sec-pill pill-st-approved">Approved</span>
+                        </div>
+                        <div id="report-approved-list"></div>
+                    </div>
+
+                    <div class="report-section-card">
+                        <div class="report-sec-head">
+                            <span class="report-sec-title">রিজেক্টেড অর্ডার তালিকা</span>
+                            <span class="report-sec-pill pill-st-rejected">Rejected</span>
+                        </div>
+                        <div id="report-rejected-list"></div>
+                    </div>
+                </div>
+
+                <div id="tab-users" class="dash-tab-content">
+                    <div class="users-top-header">
+                        <h4 class="users-main-title">Registered Customers</h4>
+                        <span class="users-count-pill" id="admin-users-count-pill">0 Users</span>
+                    </div>
+
+                    <div class="order-search-box" style="margin-bottom:12px;">
+                        <i class="fa-solid fa-magnifying-glass"></i>
+                        <input type="text" id="admin-user-search-input" placeholder="Search users by name or phone..." onkeyup="renderAdminUsersSection()">
+                    </div>
+
+                    <div class="users-sub-row">
+                        <span class="users-sub-left">All Customers</span>
+                        <span class="users-sub-right">Live status &amp; access</span>
+                    </div>
+
+                    <div id="admin-users-list-box"></div>
+                </div>
+
+                <div id="tab-settings" class="dash-tab-content">
+                    <h4>সাইট ও অ্যাডমিন সেটিংস</h4>
+                    <div class="acc-input-group">
+                        <label>ব্র্যান্ডের নাম</label>
+                        <input type="text" id="set-brand-name" class="plain-input" placeholder="Glazed by K-Beauty">
+                    </div>
+                    <div class="acc-input-group">
+                        <label>লোগো ছবির URL</label>
+                        <input type="text" id="set-logo-url" class="plain-input" placeholder="Logo Image URL">
+                    </div>
+                    <div class="acc-input-group">
+                        <label>অ্যাডমিন পাসওয়ার্ড</label>
+                        <input type="text" id="set-admin-pass" class="plain-input">
+                    </div>
+                    <div class="acc-input-group">
+                        <label>WhatsApp / হটলাইন নম্বর</label>
+                        <input type="text" id="set-whatsapp-num" class="plain-input" placeholder="8801339885546">
+                    </div>
+                    <div class="acc-input-group">
+                        <label>ঢাকার ভেতরে ডেলিভারি চার্জ (৳)</label>
+                        <input type="number" id="set-inside-tk" class="plain-input" placeholder="60">
+                    </div>
+                    <div class="acc-input-group">
+                        <label>ঢাকার বাইরে ডেলিভারি চার্জ (৳)</label>
+                        <input type="number" id="set-outside-tk" class="plain-input" placeholder="120">
+                    </div>
+                    <button class="acc-submit-btn" onclick="saveAdminSettings()">সেটিংস সেভ করুন</button>
+                    <hr style="border:0; border-top:1px solid #cbd5e1; margin:15px 0;">
+                    <button class="checkout-btn-whatsapp" onclick="downloadDataBackup()" style="background:#0284c7;"><i class="fa-solid fa-download"></i> ডাটা ব্যাকআপ ডাউনলোড করুন (JSON)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="custom-success-modal" id="custom-success-modal">
+        <div class="success-modal-card">
+            <div class="success-icon-circle" id="success-icon-circle">
+                <i class="fa-solid fa-check" id="success-modal-icon"></i>
+            </div>
+            <h3 id="success-modal-title">সফল!</h3>
+            <p id="success-modal-msg">কাজটি সফলভাবে সম্পন্ন হয়েছে।</p>
+            <button class="success-modal-btn" onclick="closeSuccessModal()">ঠিক আছে</button>
+        </div>
+    </div>
+
+    <div class="drawer-overlay" id="modal-overlay-bg" onclick="closeSuccessModal()"></div>
+    <div class="drawer-overlay" id="dash-overlay" style="z-index: 2999;" onclick="closeInlineAdmin()"></div>
+
+    <main id="shop-view">
+        <section class="banner-slider-container" id="banner-slider">
+            <div class="banner-slides" id="banner-slides-track"></div>
+            <div class="slider-dots" id="slider-dots"></div>
+        </section>
+
+        <section class="circle-cat-slider" id="circle-category-bar"></section>
+
+        <div class="main-container">
+            <div class="section-header">
+                <h2 class="section-title" id="current-cat-title" data-i18n="allProductsTitle">সব প্রোডাক্ট</h2>
+                <span class="prod-count-badge" id="total-prod-badge">০ টি পণ্য</span>
+            </div>
+            <div class="product-grid" id="product-grid"></div>
+        </div>
+
+        <section class="social-support-section" id="social-support-section">
+            <div class="social-support-header">
+                <h3 data-i18n="helpTitle">Need Help? We're Here for You</h3>
+                <p data-i18n="helpSub">Have questions about products or your order? Reach out to us</p>
+            </div>
+            <div class="social-cards-grid">
+                <div class="soc-card" onclick="openSupportLink('wa')">
+                    <div class="soc-icon-wrap" style="background:#dcfce7; color:#16a34a;"><i class="fa-brands fa-whatsapp"></i></div>
+                    <div class="soc-info"><h4>WhatsApp Support</h4><span>Chat with us</span></div>
+                </div>
+                <div class="soc-card" onclick="openSupportLink('messenger')">
+                    <div class="soc-icon-wrap" style="background:#dbeafe; color:#0284c7;"><i class="fa-brands fa-facebook-messenger"></i></div>
+                    <div class="soc-info"><h4>Messenger Support</h4><span>Message on Facebook</span></div>
+                </div>
+                <div class="soc-card" onclick="openSocialLink('fb')">
+                    <div class="soc-icon-wrap" style="background:#eff6ff; color:#1d4ed8;"><i class="fa-brands fa-facebook"></i></div>
+                    <div class="soc-info"><h4>Facebook Page</h4><span>Follow for updates</span></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <section id="categories-view" class="main-container" style="display:none; max-width:560px;">
+        <div class="cat-page-card">
+            <div class="cat-page-topbar">
+                <button type="button" class="cat-back-link" onclick="showShopView()">
+                    <i class="fa-solid fa-arrow-left"></i> <span data-i18n="backBtn">ফিরে যান</span>
+                </button>
+                <span class="cat-brand-chip" id="cat-page-brand-chip">GLAZED BY K-BEAUTY</span>
+            </div>
+
+            <div class="cat-hero-box">
+                <div class="cat-hero-en">All Categories</div>
+                <h2 class="cat-hero-bn">সব ক্যাটাগরি</h2>
+                <p class="cat-hero-sub">Select a category to explore products</p>
+            </div>
+
+            <div class="cat-page-search-box">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="all-cat-search-input" placeholder="Search categories..." oninput="filterAllCategoriesPage()">
+            </div>
+
+            <div class="cat-explore-row">
+                <span class="cat-explore-label">EXPLORE COLLECTIONS</span>
+                <span class="cat-count-pill" id="all-cat-count-pill">0 Categories</span>
+            </div>
+
+            <div class="cat-collections-grid" id="all-categories-grid-cards"></div>
+
+            <div class="cat-page-footer-banner">
+                <div class="cat-footer-brand" id="cat-footer-brand-name">GLAZED BY K-BEAUTY</div>
+                <div class="cat-footer-tag">PREMIUM SKINCARE &amp; BEAUTY COLLECTION</div>
+                <div class="cat-footer-copy">&copy; All Rights Reserved</div>
+            </div>
+        </div>
+    </section>
+
+    <section id="brand-view" class="main-container" style="display:none;">
+        <div class="brand-hero-showcase">
+            <div id="brand-hero-kicker" class="brand-hero-kicker">OUR BRANDS</div>
+            <h2 id="brand-hero-heading" class="brand-hero-heading">Discover <span>K-Beauty Brands</span></h2>
+            <p id="brand-hero-desc" class="brand-hero-sub">Your trusted Korean skincare collections in one place</p>
+            <div class="brand-hero-pill" id="brand-hero-count-pill">
+                <i class="fa-solid fa-award"></i> <span id="brand-page-subtitle">5+ Trusted Brands</span>
+            </div>
+        </div>
+
+        <div class="brand-trust-strip">
+            <div class="brand-trust-item"><i class="fa-solid fa-shield-halved"></i> <span>100% Original</span></div>
+            <div class="brand-trust-item"><i class="fa-solid fa-truck-fast"></i> <span>Fast Delivery</span></div>
+            <div class="brand-trust-item"><i class="fa-solid fa-credit-card"></i> <span>Secure Payment</span></div>
+            <div class="brand-trust-item"><i class="fa-solid fa-headset"></i> <span>Support 24/7</span></div>
+        </div>
+
+        <div class="brand-section-head">
+            <div class="brand-section-title">Shop by Brand</div>
+            <div class="brand-section-sub">Explore our exclusive K-Beauty brand collections</div>
+        </div>
+
+        <div class="brand-grid-container brand-showcase-grid" id="brand-grid-cards"></div>
+    </section>
+
+    <section id="product-details-view" class="main-container" style="display:none;">
+        <button onclick="showShopView()" style="background:#f1f5f9; border:1px solid var(--border-color); color:var(--text-color); padding:7px 14px; border-radius:8px; cursor:pointer; font-size:0.85rem; margin-bottom:15px; font-weight:bold;">
+            <i class="fa-solid fa-arrow-left"></i> <span data-i18n="backBtn">ফিরে যান</span>
+        </button>
+
+        <div class="details-card-layout" style="display:flex; flex-direction:column; gap:20px;">
+            <div class="details-gallery-box">
+                <div class="main-zoom-img-wrap">
+                    <img id="det-main-img" src="" alt="Product Image">
+                </div>
+                <div class="thumb-strip" id="det-thumb-strip"></div>
+            </div>
+
+            <div class="details-info-box" style="background:white; border:1px solid var(--border-color); border-radius:12px; padding:18px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+                    <div id="det-brand" style="color:var(--pink-primary); font-size:0.85rem; font-weight:bold;">Brand</div>
+                    <span id="det-discount-badge" class="discount-off-badge" style="display:none;"></span>
+                </div>
+                <h2 id="det-title" style="font-size:1.3rem; color:#1e293b; margin-bottom:6px;">Product Title</h2>
+                <div id="det-rating-box" class="det-rating-wrap" style="display:none;"></div>
+                <div id="det-price" class="price-display-row" style="margin-bottom:14px;">৳০</div>
+                
+                <div id="det-action-container" style="display:flex; gap:10px; align-items:center; margin-bottom:15px; flex-wrap:wrap;"></div>
+
+                <div style="border-top:1px solid var(--border-color); padding-top:15px;">
+                    <h4 style="font-size:0.9rem; margin-bottom:8px; color:var(--text-color);" data-i18n="prodDescTitle">পণ্যের বিবরণ (Product Details)</h4>
+                    <p id="det-description" style="font-size:0.85rem; color:var(--text-muted); line-height:1.6;">No description available.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="checkout-view" class="account-page-wrap" style="display:none; max-width:520px;">
+        <div class="checkout-shell-card">
+            <div class="checkout-hero-icon">
+                <i class="fa-solid fa-truck-fast"></i>
+            </div>
+            <h2 class="checkout-hero-title" data-i18n="checkoutTitle">ডেলিভারি অ্যাড্রেস ও অর্ডার</h2>
+            <p class="checkout-hero-sub" data-i18n="checkoutSub">আপনার সঠিক ঠিকানা ও মোবাইল নম্বর দিন</p>
+
+            <div class="checkout-step-label">
+                <span class="checkout-step-num">01</span>
+                <span data-i18n="yourItemsStep">আপনার পণ্য</span>
+            </div>
+            <div id="checkout-order-summary-box" class="checkout-items-box"></div>
+
+            <div class="checkout-step-label">
+                <span class="checkout-step-num">02</span>
+                <span data-i18n="deliveryInfoStep">ডেলিভারি তথ্য</span>
+            </div>
+
+            <div class="acc-form">
+                <div class="acc-input-group">
+                    <label for="order-name">আপনার নাম *</label>
+                    <input type="text" id="order-name" placeholder="আপনার পূর্ণ নাম লিখুন" class="plain-input" autocomplete="name">
+                </div>
+
+                <div class="acc-input-group">
+                    <label>জেলা (Select District - ৬৪ জেলা) *</label>
+                    <div class="district-suggest-wrap">
+                        <div class="district-search-field">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="district-search-input" placeholder="জেলায় দ্রুত খুঁজতে এখানে লিখুন (যেমন: myme)..." autocomplete="off" onfocus="showDistrictSuggestions()" oninput="handleDistrictSearchInput()">
+                            <button type="button" id="district-clear-btn" class="district-clear-btn" aria-label="Clear district search" title="Clear" onclick="clearDistrictSearchInput()">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div id="district-suggestions-box" class="district-suggestions-box" style="display:none;"></div>
+                    </div>
+                    <select id="order-district" class="plain-input" style="margin-top:8px;" onchange="handleDistrictSelectionChange()">
+                        <option value="">-- জেলা সিলেক্ট করুন --</option>
+                        <option value="Bagerhat">বাগেরহাট (Bagerhat)</option>
+                        <option value="Bandarban">বান্দরবান (Bandarban)</option>
+                        <option value="Barguna">বরগুনা (Barguna)</option>
+                        <option value="Barishal">বরিশাল (Barishal)</option>
+                        <option value="Bhola">ভোলা (Bhola)</option>
+                        <option value="Bogura">বগুড়া (Bogura)</option>
+                        <option value="Brahmanbaria">ব্রাহ্মণবাড়িয়া (Brahmanbaria)</option>
+                        <option value="Chandpur">চাঁদপুর (Chandpur)</option>
+                        <option value="Chapainawabganj">চাঁপাইনবাবগঞ্জ (Chapainawabganj)</option>
+                        <option value="Chattogram">চট্টগ্রাম (Chattogram)</option>
+                        <option value="Chuadanga">চুয়াডাঙ্গা (Chuadanga)</option>
+                        <option value="Cox's Bazar">কক্সবাজার (Cox's Bazar)</option>
+                        <option value="Cumilla">কুমিল্লা (Cumilla)</option>
+                        <option value="Dhaka">ঢাকা (Dhaka)</option>
+                        <option value="Dinajpur">দিনাজপুর (Dinajpur)</option>
+                        <option value="Faridpur">ফরিদপুর (Faridpur)</option>
+                        <option value="Feni">ফেনী (Feni)</option>
+                        <option value="Gaibandha">গাইবান্ধা (Gaibandha)</option>
+                        <option value="Gazipur">গাজীপুর (Gazipur)</option>
+                        <option value="Gopalganj">গোপালগঞ্জ (Gopalganj)</option>
+                        <option value="Habiganj">হবিগঞ্জ (Habiganj)</option>
+                        <option value="Jamalpur">জামালপুর (Jamalpur)</option>
+                        <option value="Jashore">যশোর (Jashore)</option>
+                        <option value="Jhalokati">ঝালকাঠি (Jhalokati)</option>
+                        <option value="Jhenaidah">ঝিনাইদহ (Jhenaidah)</option>
+                        <option value="Joypurhat">জয়পুরহাট (Joypurhat)</option>
+                        <option value="Khagrachari">খাগড়াছড়ি (Khagrachari)</option>
+                        <option value="Khulna">খুলনা (Khulna)</option>
+                        <option value="Kishoreganj">কিশোরগঞ্জ (Kishoreganj)</option>
+                        <option value="Kurigram">কুড়িগ্রাম (Kurigram)</option>
+                        <option value="Kushtia">কুষ্টিয়া (Kushtia)</option>
+                        <option value="Lakshmipur">লক্ষ্মীপুর (Lakshmipur)</option>
+                        <option value="Lalmonirhat">লালমনিরহাট (Lalmonirhat)</option>
+                        <option value="Madaripur">মাদারীপুর (Madaripur)</option>
+                        <option value="Magura">মাগুরা (Magura)</option>
+                        <option value="Manikganj">মানিকগঞ্জ (Manikganj)</option>
+                        <option value="Meherpur">মেহেরপুর (Meherpur)</option>
+                        <option value="Moulvibazar">মৌলভীবাজার (Moulvibazar)</option>
+                        <option value="Munshiganj">মুন্সিগঞ্জ (Munshiganj)</option>
+                        <option value="Mymensingh">ময়মনসিংহ (Mymensingh)</option>
+                        <option value="Naogaon">নওগাঁ (Naogaon)</option>
+                        <option value="Narail">নড়াইল (Narail)</option>
+                        <option value="Narayanganj">নারায়ণগঞ্জ (Narayanganj)</option>
+                        <option value="Narsingdi">নরসিংদী (Narsingdi)</option>
+                        <option value="Natore">নাটোর (Natore)</option>
+                        <option value="Netrokona">নেত্রকোণা (Netrokona)</option>
+                        <option value="Nilphamari">নীলফামারী (Nilphamari)</option>
+                        <option value="Noakhali">নোয়াখালী (Noakhali)</option>
+                        <option value="Pabna">পাবনা (Pabna)</option>
+                        <option value="Panchagarh">পঞ্চগড় (Panchagarh)</option>
+                        <option value="Patuakhali">পটুয়াখালী (Patuakhali)</option>
+                        <option value="Pirojpur">পিরোজপুর (Pirojpur)</option>
+                        <option value="Rajbari">রাজবাড়ী (Rajbari)</option>
+                        <option value="Rajshahi">রাজশাহী (Rajshahi)</option>
+                        <option value="Rangamati">রাঙ্গামাটি (Rangamati)</option>
+                        <option value="Rangpur">রংপুর (Rangpur)</option>
+                        <option value="Satkhira">সাতক্ষীরা (Satkhira)</option>
+                        <option value="Shariatpur">শরীয়তপুর (Shariatpur)</option>
+                        <option value="Sherpur">শেরপুর (Sherpur)</option>
+                        <option value="Sirajganj">সিরাজগঞ্জ (Sirajganj)</option>
+                        <option value="Sunamganj">সুনামগঞ্জ (Sunamganj)</option>
+                        <option value="Sylhet">সিলেট (Sylhet)</option>
+                        <option value="Tangail">টাঙ্গাইল (Tangail)</option>
+                        <option value="Thakurgaon">ঠাকুরগাঁও (Thakurgaon)</option>
+                    </select>
+                </div>
+
+                <div class="acc-input-group">
+                    <div class="delivery-area-label-row">
+                        <label style="margin-bottom:0;">ডেলিভারি এলাকা *</label>
+                        <span id="delivery-auto-selected-badge" class="delivery-auto-selected-badge">
+                            <i class="fa-solid fa-circle-check"></i> Auto Selected
+                        </span>
+                    </div>
+                    <select id="order-delivery-area" class="plain-input" disabled aria-disabled="true" onchange="updateCheckoutTotalSummary()">
+                        <option value="inside">ঢাকার ভেতরে (Inside Dhaka)</option>
+                        <option value="outside">ঢাকার বাইরে (Outside Dhaka)</option>
+                    </select>
+                </div>
+
+                <div class="acc-input-group">
+                    <label>থানা *</label>
+                    <input type="text" id="order-thana" placeholder="আপনার থানা লিখুন" class="plain-input">
+                </div>
+
+                <div class="acc-input-group">
+                    <label>সম্পূর্ণ ঠিকানা *</label>
+                    <textarea id="order-full-address" rows="2" placeholder="বাড়ি, রোড, এলাকার নাম লিখুন..." class="plain-input" style="resize:vertical;"></textarea>
+                </div>
+
+                <div class="acc-input-group">
+                    <label>মোবাইল নম্বর *</label>
+                    <div class="phone-input-wrap">
+                        <span class="country-code">+88</span>
+                        <input type="tel" id="order-phone" placeholder="01XXXXXXXXX">
+                    </div>
+                </div>
+
+                <div class="checkout-bill-panel">
+                    <div style="display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:6px; color:#475569;">
+                        <span data-i18n="subtotalLabel">সাবটোটাল:</span>
+                        <span>৳<span id="chk-subtotal">0</span></span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:0.85rem; margin-bottom:8px; color:#475569;">
+                        <span data-i18n="deliveryChargeLabel">ডেলিভারি চার্জ:</span>
+                        <span>৳<span id="chk-delivery-fee">60</span></span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:1.05rem; font-weight:800; color:var(--pink-primary); border-top:1px dashed #fbcfe8; padding-top:8px;">
+                        <span data-i18n="grandTotalLabel">মোট প্রদেয়:</span>
+                        <span>৳<span id="chk-grand-total">0</span></span>
+                    </div>
+                </div>
+
+                <button type="button" class="acc-submit-btn checkout-confirm-pill" onclick="finalizeAppOrder()">
+                    <i class="fa-solid fa-circle-check"></i> <span data-i18n="confirmOrderBtn">অর্ডার কনফার্ম করুন</span>
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <section id="account-view" class="account-page-wrap" style="display:none;">
+        <div id="auth-container" class="account-card">
+            <div class="acc-top-icon"><i class="fa-solid fa-user"></i></div>
+            <h2 class="acc-heading" data-i18n="welcomeHeading">স্বাগতম</h2>
+            <p class="acc-subtext" data-i18n="welcomeSub">আপনার অ্যাকাউন্টে সাইন ইন করুন অথবা নতুন অ্যাকাউন্ট তৈরি করুন</p>
+
+            <div class="acc-tab-switcher">
+                <button class="acc-tab-btn active" id="btn-login-tab" onclick="switchAccountTab('login')" data-i18n="signInTab">সাইন ইন</button>
+                <button class="acc-tab-btn" id="btn-signup-tab" onclick="switchAccountTab('signup')" data-i18n="signUpTab">রেজিস্ট্রেশন</button>
+            </div>
+
+            <div id="login-form-box" class="acc-form">
+                <div class="acc-input-group">
+                    <label>মোবাইল নম্বর *</label>
+                    <div class="phone-input-wrap">
+                        <span class="country-code">+88</span>
+                        <input type="tel" id="login-phone" placeholder="01XXXXXXXXX">
+                    </div>
+                </div>
+                <div class="acc-input-group">
+                    <label>পাসওয়ার্ড *</label>
+                    <div class="pass-input-wrap">
+                        <input type="password" id="login-pass" placeholder="********">
+                        <i class="fa-regular fa-eye" onclick="togglePassVisibility('login-pass', this)"></i>
+                    </div>
+                </div>
+                <button class="acc-submit-btn" onclick="submitAccount('login')" data-i18n="signInBtn">সাইন ইন করুন</button>
+            </div>
+
+            <div id="signup-form-box" class="acc-form" style="display:none;">
+                <div class="acc-input-group">
+                    <label>আপনার নাম *</label>
+                    <input type="text" id="signup-name" placeholder="সম্পূর্ণ নাম লিখুন" class="plain-input">
+                </div>
+                <div class="acc-input-group">
+                    <label>মোবাইল নম্বর *</label>
+                    <div class="phone-input-wrap">
+                        <span class="country-code">+88</span>
+                        <input type="tel" id="signup-phone" placeholder="01XXXXXXXXX">
+                    </div>
+                </div>
+                <div class="acc-input-group">
+                    <label>পাসওয়ার্ড তৈরি করুন *</label>
+                    <div class="pass-input-wrap">
+                        <input type="password" id="signup-pass" placeholder="কমপক্ষে ৬ অক্ষর">
+                        <i class="fa-regular fa-eye" onclick="togglePassVisibility('signup-pass', this)"></i>
+                    </div>
+                </div>
+                <button class="acc-submit-btn" onclick="submitAccount('signup')" data-i18n="signUpBtn">নতুন অ্যাকাউন্ট খুলুন</button>
+            </div>
+        </div>
+
+        <div id="user-dashboard-card" class="modern-account-wrap" style="display:none;">
+            <div class="welcome-banner-card">
+                <div class="welcome-avatar-circle" onclick="switchMyAccountTab('profile')">
+                    <i class="fa-regular fa-user"></i>
+                </div>
+                <div class="welcome-user-meta">
+                    <h2 id="udash-welcome-title">Welcome!</h2>
+                    <p>Manage your orders &amp; profile</p>
+                    <span class="verified-badge">Verified</span>
+                </div>
+                <button type="button" class="welcome-gear-btn" onclick="switchMyAccountTab('password')" title="Change Password">
+                    <i class="fa-solid fa-gear"></i>
+                </button>
+            </div>
+
+            <div id="my-account-menu-view">
+                <h3 class="modern-section-title">My Account</h3>
+                <div class="account-tiles-grid">
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('profile')">
+                        <div class="acc-tile-icon"><i class="fa-regular fa-user"></i></div>
+                        <div class="acc-tile-title">My Profile</div>
+                        <div class="acc-tile-sub">View &amp; edit profile</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('orders')">
+                        <div class="acc-tile-icon"><i class="fa-solid fa-bag-shopping"></i></div>
+                        <div class="acc-tile-title">My Orders</div>
+                        <div class="acc-tile-sub" id="tile-orders-sub">All your orders</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('addresses')">
+                        <div class="acc-tile-icon"><i class="fa-solid fa-location-dot"></i></div>
+                        <div class="acc-tile-title">My Address</div>
+                        <div class="acc-tile-sub">Saved address</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('wishlist')">
+                        <div class="acc-tile-icon"><i class="fa-regular fa-heart"></i></div>
+                        <div class="acc-tile-title">Wishlist</div>
+                        <div class="acc-tile-sub" id="tile-wishlist-sub">Favorite products</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('payments')">
+                        <div class="acc-tile-icon"><i class="fa-regular fa-credit-card"></i></div>
+                        <div class="acc-tile-title">Payment History</div>
+                        <div class="acc-tile-sub">Transactions</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('password')">
+                        <div class="acc-tile-icon"><i class="fa-solid fa-lock"></i></div>
+                        <div class="acc-tile-title">Change Password</div>
+                        <div class="acc-tile-sub">Update password</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="switchMyAccountTab('support')">
+                        <div class="acc-tile-icon"><i class="fa-solid fa-headset"></i></div>
+                        <div class="acc-tile-title">Help &amp; Support</div>
+                        <div class="acc-tile-sub">Customer care</div>
+                    </div>
+
+                    <div class="acc-tile-card" onclick="logoutUser()">
+                        <div class="acc-tile-icon"><i class="fa-solid fa-right-from-bracket"></i></div>
+                        <div class="acc-tile-title">Logout</div>
+                        <div class="acc-tile-sub">Sign out</div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="account-subpanel-box" class="account-subpanel-box" style="display:none;">
+                <div class="subpanel-topbar">
+                    <h3 id="subpanel-heading">My Profile</h3>
+                    <button type="button" class="subpanel-back-btn" onclick="backToAccountMenu()">
+                        <i class="fa-solid fa-arrow-left"></i> Back
+                    </button>
+                </div>
+
+                <div id="ac-pane-profile" class="ac-sub-pane" style="display:none;">
+                    <div class="acc-form">
+                        <div class="acc-input-group">
+                            <label>পূর্ণ নাম</label>
+                            <input type="text" id="edit-acc-name" class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>মোবাইল নম্বর</label>
+                            <input type="text" id="edit-acc-phone" class="plain-input" readonly>
+                        </div>
+                        <button type="button" class="acc-submit-btn" onclick="saveAccountDetails()">আপডেট সেভ করুন</button>
+                    </div>
+                </div>
+
+                <div id="ac-pane-orders" class="ac-sub-pane" style="display:none;">
+                    <div id="udash-order-summary-strip" class="user-order-mini-strip"></div>
+                    <div id="udash-orders-list"></div>
+                </div>
+
+                <div id="ac-pane-addresses" class="ac-sub-pane" style="display:none;">
+                    <div class="acc-form">
+                        <div class="acc-input-group">
+                            <label>জেলা *</label>
+                            <input type="text" id="acc-addr-district" placeholder="যেমন: Dhaka / Mymensingh" class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>থানা *</label>
+                            <input type="text" id="acc-addr-thana" placeholder="আপনার থানা লিখুন" class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>সম্পূর্ণ ঠিকানা *</label>
+                            <textarea id="acc-addr-full" rows="2" placeholder="বাড়ি, রোড, এলাকার নাম লিখুন..." class="plain-input" style="resize:vertical;"></textarea>
+                        </div>
+                        <div class="acc-input-group">
+                            <label>মোবাইল নম্বর *</label>
+                            <input type="tel" id="acc-addr-phone" placeholder="01XXXXXXXXX" class="plain-input">
+                        </div>
+                        <button type="button" id="acc-addr-action-btn" class="acc-submit-btn" onclick="handleAddressActionBtn()">
+                            <i class="fa-solid fa-floppy-disk"></i> Save Address
+                        </button>
+                    </div>
+                </div>
+
+                <div id="ac-pane-wishlist" class="ac-sub-pane" style="display:none;">
+                    <div id="udash-wishlist-grid" style="display:flex; flex-direction:column; gap:8px;"></div>
+                </div>
+
+                <div id="ac-pane-payments" class="ac-sub-pane" style="display:none;">
+                    <div id="udash-payments-list"></div>
+                </div>
+
+                <div id="ac-pane-password" class="ac-sub-pane" style="display:none;">
+                    <div class="acc-form">
+                        <div class="acc-input-group">
+                            <label>বর্তমান পাসওয়ার্ড *</label>
+                            <input type="password" id="curr-acc-pass" placeholder="বর্তমান পাসওয়ার্ড দিন" class="plain-input">
+                        </div>
+                        <div class="acc-input-group">
+                            <label>নতুন পাসওয়ার্ড *</label>
+                            <input type="password" id="new-acc-pass" placeholder="কমপক্ষে ৬ অক্ষরের নতুন পাসওয়ার্ড" class="plain-input">
+                        </div>
+                        <button type="button" class="acc-submit-btn" onclick="changeUserPassword()">পাসওয়ার্ড পরিবর্তন করুন</button>
+                    </div>
+                </div>
+
+                <div id="ac-pane-support" class="ac-sub-pane" style="display:none;">
+                    <div style="display:flex; flex-direction:column; gap:10px;">
+                        <button type="button" class="acc-submit-btn" style="background:#22c55e; margin-top:0;" onclick="openSupportLink('wa')">
+                            <i class="fa-brands fa-whatsapp"></i> Chat on WhatsApp
+                        </button>
+                        <button type="button" class="acc-submit-btn" style="background:#0284c7; margin-top:0;" onclick="openSupportLink('messenger')">
+                            <i class="fa-brands fa-facebook-messenger"></i> Message on Messenger
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <aside class="cart-sidebar" id="cart-sidebar">
+        <div class="cart-header-pink">
+            <h3><i class="fa-solid fa-bag-shopping"></i> <span data-i18n="cartTitle">আপনার শপিং কার্ট</span></h3>
+            <button onclick="toggleCart()"><i class="fa-solid fa-xmark"></i> <span data-i18n="closeBtn">বন্ধ</span></button>
+        </div>
+        <div class="cart-items" id="cart-items">
+            <p class="empty-msg" data-i18n="emptyCartMsg">কার্টে এখনো কোনো প্রোডাক্ট নেই।</p>
+        </div>
+        <div class="cart-footer">
+            <div class="total-row">
+                <span data-i18n="totalAmountLabel">মোট টাকা:</span>
+                <span>৳<span id="cart-total">0</span></span>
+            </div>
+            <button class="checkout-btn-pink" onclick="proceedToCheckout()">
+                <i class="fa-solid fa-bolt"></i> <span data-i18n="confirmOrderBtn">অর্ডার কনফার্ম করুন</span>
+            </button>
+            <button class="checkout-btn-whatsapp" onclick="orderViaWhatsApp()">
+                <i class="fa-brands fa-whatsapp"></i> <span data-i18n="orderViaWaBtn">WhatsApp-এ অর্ডার করুন</span>
+            </button>
+        </div>
+    </aside>
+
+    <div class="drawer-overlay" onclick="toggleCart()"></div>
+
+    <nav class="bottom-nav">
+        <div class="bottom-nav-item active" id="nav-home" onclick="showShopView()">
+            <i class="fa-solid fa-house"></i><span data-i18n="navHome">হোম</span>
+        </div>
+        <div class="bottom-nav-item" id="nav-brand" onclick="showBrandGridView()">
+            <i class="fa-solid fa-copyright"></i><span data-i18n="navBrand">ব্র্যান্ড</span>
+        </div>
+        <div class="bottom-nav-item" onclick="toggleCart(true)">
+            <i class="fa-solid fa-bag-shopping"></i><span data-i18n="navCart">কার্ট</span>
+        </div>
+        <div class="bottom-nav-item" id="nav-account" onclick="showAccountView()">
+            <i class="fa-regular fa-user"></i><span data-i18n="navAccount">অ্যাকাউন্ট</span>
+        </div>
+    </nav>
+
+    <footer>
+        <p data-i18n="footerCopy">© ২০২৬ Glazed by K-Beauty | সর্বস্বত্ব সংরক্ষিত</p>
+    </footer>
+
+    <!-- Firebase SDK & Realtime Database Auto-Sync -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <script>
+        window.FIREBASE_CONFIG = {
+            apiKey: "AIzaSyChO2b504F9_CwIYi9AFCfsoBx9Doh-bFo",
+            authDomain: "glazed-by-kbeauty.firebaseapp.com",
+            databaseURL: "https://glazed-by-k-beauty-default-rtdb.firebaseio.com",
+            projectId: "glazed-by-k-beauty",
+            storageBucket: "glazed-by-k-beauty.firebasestorage.app",
+            messagingSenderId: "378710946248",
+            appId: "1:378710946248:web:45ec728343236af262d0fd",
+            measurementId: "G-YQMX6JDRB4"
+        };
+        window.firebaseConfig = window.FIREBASE_CONFIG;
+
+        (function setupCompleteFirebaseRealtimeSync() {
+            const SYNC_KEYS = [
+                "sw_products",
+                "sw_categories",
+                "sw_brands",
+                "sw_banners",
+                "sw_config",
+                "sw_social",
+                "sw_brand_hero_cfg",
+                "sw_orders",
+                "sw_users",
+                "sw_section_font_styles",
+                "sw_site_lang",
+                "sw_user_activities"
+            ];
+
+            let dbRefRoot = null;
+            let applyingFromCloud = false;
+            const originalSetItem = localStorage.setItem.bind(localStorage);
+
+            function sanitizeForFirebase(val) {
+                if (val === undefined || typeof val === "function") return null;
+                if (val === null || typeof val !== "object") return val;
+                if (Array.isArray(val)) {
+                    return val.map(item => sanitizeForFirebase(item));
+                }
+                const cleanObj = {};
+                Object.keys(val).forEach(k => {
+                    const cleanedVal = sanitizeForFirebase(val[k]);
+                    if (cleanedVal !== undefined) {
+                        cleanObj[k] = cleanedVal;
+                    }
+                });
+                return cleanObj;
+            }
+
+            function safeParse(raw) {
+                if (raw === null || raw === undefined) return null;
+                try {
+                    return JSON.parse(raw);
+                } catch (_) {
+                    return raw;
+                }
+            }
+
+            function refreshStoreAfterCloudUpdate(key, val) {
+                if (key === "sw_products" && Array.isArray(val) && val.length) {
+                    if (typeof normalizeProductsList === "function") {
+                        window.allProducts = normalizeProductsList(val);
+                    } else {
+                        window.allProducts = val;
+                    }
+                    if (typeof normalizeBrandsArray === "function") {
+                        const savedBrands = safeParse(localStorage.getItem("sw_brands")) || window.brands || [];
+                        window.brands = normalizeBrandsArray(savedBrands, window.allProducts);
+                    }
+                    if (typeof filterProducts === "function") filterProducts();
+                    if (typeof renderBrandsUI === "function") renderBrandsUI();
+                } else if (key === "sw_categories" && Array.isArray(val) && val.length) {
+                    if (typeof normalizeCategoriesArray === "function") {
+                        window.categories = normalizeCategoriesArray(val);
+                    } else {
+                        window.categories = val;
+                    }
+                    if (typeof renderCategoriesUI === "function") renderCategoriesUI();
+                } else if (key === "sw_brands" && Array.isArray(val) && val.length) {
+                    if (typeof normalizeBrandsArray === "function") {
+                        window.brands = normalizeBrandsArray(val, window.allProducts);
+                    } else {
+                        window.brands = val;
+                    }
+                    if (typeof renderBrandsUI === "function") renderBrandsUI();
+                } else if (key === "sw_banners" && Array.isArray(val) && val.length) {
+                    if (typeof renderBanners === "function") renderBanners();
+                } else if (key === "sw_config" && val && typeof val === "object") {
+                    if (typeof loadAdminSettingsToUI === "function") loadAdminSettingsToUI();
+                    if (typeof updateCheckoutTotalSummary === "function") updateCheckoutTotalSummary();
+                } else if (key === "sw_orders" && Array.isArray(val)) {
+                    if (typeof refreshAccountCounters === "function") refreshAccountCounters();
+                    if (typeof renderUserOrdersHistory === "function") renderUserOrdersHistory();
+                    if (typeof renderUserPaymentHistory === "function") renderUserPaymentHistory();
+                } else if (key === "sw_users" && Array.isArray(val)) {
+                    if (typeof enforceBannedUserGuard === "function") enforceBannedUserGuard();
+                } else if (key === "sw_user_activities" && Array.isArray(val)) {
+                    if (typeof renderAdminActivitySection === "function") renderAdminActivitySection();
+                } else if (key === "sw_section_font_styles" && typeof syncAllSectionFontStyles === "function") {
+                    syncAllSectionFontStyles();
+                } else if (key === "sw_site_lang" && typeof applySiteLanguageUI === "function") {
+                    applySiteLanguageUI(val === "en" ? "en" : "bn");
+                }
+
+                if (typeof renderAdminDashboardData === "function") renderAdminDashboardData();
+                if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
+            }
+
+            localStorage.setItem = function (key, value) {
+                originalSetItem(key, value);
+                if (!applyingFromCloud && dbRefRoot && SYNC_KEYS.includes(key)) {
+                    const parsed = safeParse(value);
+                    const payload = sanitizeForFirebase(parsed);
+                    if (payload !== null && payload !== undefined) {
+                        dbRefRoot.child(key).set(payload).catch(function () {});
+                    }
+                }
+            };
+
+            function startListeners() {
+                if (!window.firebase || !window.firebase.database || !window.FIREBASE_CONFIG) return;
+                if (!window.firebase.apps || !window.firebase.apps.length) {
+                    window.firebase.initializeApp(window.FIREBASE_CONFIG);
+                }
+                dbRefRoot = window.firebase.database().ref("store_sync");
+
+                SYNC_KEYS.forEach(function (key) {
+                    dbRefRoot.child(key).on("value", function (snapshot) {
+                        const cloudVal = snapshot.val();
+                        if (cloudVal === null || cloudVal === undefined) {
+                            const localVal = safeParse(localStorage.getItem(key));
+                            const cleanLocal = sanitizeForFirebase(localVal);
+                            if (cleanLocal !== null && cleanLocal !== undefined) {
+                                dbRefRoot.child(key).set(cleanLocal).catch(function () {});
+                            }
+                            return;
+                        }
+
+                        const serializedCloud = JSON.stringify(cloudVal);
+                        const currentLocal = localStorage.getItem(key);
+                        if (currentLocal !== serializedCloud) {
+                            applyingFromCloud = true;
+                            originalSetItem(key, serializedCloud);
+                            applyingFromCloud = false;
+                            refreshStoreAfterCloudUpdate(key, cloudVal);
+                        }
+                    });
+                });
+            }
+
+            if (document.readyState === "loading") {
+                document.addEventListener("DOMContentLoaded", function () {
+                    setTimeout(startListeners, 50);
+                });
+            } else {
+                setTimeout(startListeners, 50);
+            }
+        })();
+    </script>
+    <script src="script.js"></script>
+    <script>
+        const SITE_TRANSLATIONS = {
+            bn: {
+                htmlLang: "bn",
+                topBar: "অরিজিনাল বিউটি প্রোডাক্ট | ক্যাশ অন ডেলিভারি সারা বাংলাদেশে",
+                menuBtn: "মেনু",
+                searchPlaceholder: "Search products, brands & offers...",
+                homeSub: "হোম পেজ",
+                adminAuthTitle: "অ্যাডমিন অথরাইজেশন",
+                adminAuthDesc: "অ্যাডমিন প্যানেলে প্রবেশ করতে পাসওয়ার্ড দিন:",
+                adminEnterBtn: "প্রবেশ করুন",
+                allProductsTitle: "সব প্রোডাক্ট",
+                helpTitle: "Need Help? We're Here for You",
+                helpSub: "Have questions about products or your order? Reach out to us",
+                backBtn: "ফিরে যান",
+                prodDescTitle: "পণ্যের বিবরণ (Product Details)",
+                checkoutTitle: "ডেলিভারি অ্যাড্রেস ও অর্ডার",
+                checkoutSub: "আপনার সঠিক ঠিকানা ও মোবাইল নম্বর দিন",
+                yourItemsStep: "আপনার পণ্য",
+                deliveryInfoStep: "ডেলিভারি তথ্য",
+                subtotalLabel: "সাবটোটাল:",
+                deliveryChargeLabel: "ডেলিভারি চার্জ:",
+                grandTotalLabel: "মোট প্রদেয়:",
+                confirmOrderBtn: "অর্ডার কনফার্ম করুন",
+                orderViaWaBtn: "WhatsApp-এ অর্ডার করুন",
+                welcomeHeading: "স্বাগতম",
+                welcomeSub: "আপনার অ্যাকাউন্টে সাইন ইন করুন অথবা নতুন অ্যাকাউন্ট তৈরি করুন",
+                signInTab: "সাইন ইন",
+                signUpTab: "রেজিস্ট্রেশন",
+                signInBtn: "সাইন ইন করুন",
+                signUpBtn: "নতুন অ্যাকাউন্ট খুলুন",
+                cartTitle: "আপনার শপিং কার্ট",
+                closeBtn: "বন্ধ",
+                emptyCartMsg: "কার্টে এখনো কোনো প্রোডাক্ট নেই।",
+                totalAmountLabel: "মোট টাকা:",
+                navHome: "হোম",
+                navBrand: "ব্র্যান্ড",
+                navCart: "কার্ট",
+                navAccount: "অ্যাকাউন্ট",
+                footerCopy: "© ২০২৬ Glazed by K-Beauty | সর্বস্বত্ব সংরক্ষিত",
+                langModuleTitle: "Site Language Change (ভাষা পরিবর্তন)",
+                langModuleDesc: "বাংলা সিলেক্ট করলে সাইটের টেক্সট বাংলায় দেখাবে, আর English সিলেক্ট করলে সাইটের টেক্সট ইংলিশে দেখাবে।",
+                currentLangLabel: "বর্তমান ভাষা:",
+                currentLangValue: "বাংলা (Bangla)",
+                langCardLabel: "Language"
+            },
+            en: {
+                htmlLang: "en",
+                topBar: "100% Original Beauty Products | Cash on Delivery Across Bangladesh",
+                menuBtn: "Menu",
+                searchPlaceholder: "Search products, brands & offers...",
+                homeSub: "Home page",
+                adminAuthTitle: "Admin Authorization",
+                adminAuthDesc: "Enter password to access the admin panel:",
+                adminEnterBtn: "Enter",
+                allProductsTitle: "All Products",
+                helpTitle: "Need Help? We're Here for You",
+                helpSub: "Have questions about products or your order? Reach out to us",
+                backBtn: "Go Back",
+                prodDescTitle: "Product Details",
+                checkoutTitle: "Delivery Address & Order",
+                checkoutSub: "Enter your name, accurate address and mobile number",
+                yourItemsStep: "Your Products",
+                deliveryInfoStep: "Delivery Information",
+                subtotalLabel: "Subtotal:",
+                deliveryChargeLabel: "Delivery Charge:",
+                grandTotalLabel: "Grand Total:",
+                confirmOrderBtn: "Confirm Order",
+                orderViaWaBtn: "Order via WhatsApp",
+                welcomeHeading: "Welcome",
+                welcomeSub: "Sign in to your account or create a new account",
+                signInTab: "Sign In",
+                signUpTab: "Register",
+                signInBtn: "Sign In",
+                signUpBtn: "Create Account",
+                cartTitle: "Your Shopping Cart",
+                closeBtn: "Close",
+                emptyCartMsg: "No products in cart yet.",
+                totalAmountLabel: "Total:",
+                navHome: "Home",
+                navBrand: "Brands",
+                navCart: "Cart",
+                navAccount: "Account",
+                footerCopy: "© 2026 Glazed by K-Beauty | All Rights Reserved",
+                langModuleTitle: "Site Language Change",
+                langModuleDesc: "Select Bangla to show site text in Bangla, or select English to show site text in English.",
+                currentLangLabel: "Active Language:",
+                currentLangValue: "English",
+                langCardLabel: "Language"
+            }
+        };
+
+        /* Only font-family changes (no color, size, weight, or style overrides) */
+        const SECTION_FONT_STYLES_MAP = {
+            'normal': "'Plus Jakarta Sans', 'Hind Siliguri', sans-serif",
+            'hind-siliguri': "'Hind Siliguri', 'Plus Jakarta Sans', sans-serif",
+            'serif-elegant': "'Playfair Display', Georgia, serif",
+            'modern-bold': "'Space Grotesk', 'Plus Jakarta Sans', sans-serif",
+            'italic-chic': "'Playfair Display', Georgia, serif",
+            'playful-rounded': "'Nunito', 'Hind Siliguri', sans-serif"
+        };
+
+        function getSavedSectionFontStyles() {
+            try {
+                const raw = JSON.parse(localStorage.getItem('sw_section_font_styles')) || {};
+                return {
+                    category: raw.category || 'normal',
+                    brand: raw.brand || 'normal',
+                    support: raw.support || 'normal',
+                    discount: raw.discount || 'normal'
+                };
+            } catch (_) {
+                return { category: 'normal', brand: 'normal', support: 'normal', discount: 'normal' };
+            }
+        }
+
+        function applyFontFamilyOnly(el, styleKey) {
+            if (!el) return;
+            el.style.fontFamily = SECTION_FONT_STYLES_MAP[styleKey] || SECTION_FONT_STYLES_MAP.normal;
+        }
+
+        function updateFontStyleHelperPreview(sectionKey) {
+            const styles = getSavedSectionFontStyles();
+            const activeStyle = styles[sectionKey] || 'normal';
+
+            if (sectionKey === 'category') {
+                const nameVal = (document.getElementById('new-cat-name')?.value || '').trim();
+                const prevEl = document.getElementById('cat-font-helper-preview');
+                if (prevEl) {
+                    prevEl.textContent = `Preview: ${nameVal || 'Skincare & K-Beauty Category'}`;
+                    applyFontFamilyOnly(prevEl, activeStyle);
+                }
+            } else if (sectionKey === 'brand') {
+                const brandVal = (document.getElementById('new-brand-name-input')?.value || '').trim();
+                const prevEl = document.getElementById('brand-font-helper-preview');
+                if (prevEl) {
+                    prevEl.textContent = `Preview: ${brandVal || 'Beauty of Joseon · Anua · COSRX'}`;
+                    applyFontFamilyOnly(prevEl, activeStyle);
+                }
+            } else if (sectionKey === 'support') {
+                const prevEl = document.getElementById('support-font-helper-preview');
+                if (prevEl) {
+                    prevEl.textContent = 'Preview: WhatsApp · Messenger · Facebook Support';
+                    applyFontFamilyOnly(prevEl, activeStyle);
+                }
+            } else if (sectionKey === 'discount') {
+                const prevEl = document.getElementById('discount-font-helper-preview');
+                if (prevEl) {
+                    prevEl.textContent = 'Preview: 15% OFF · Save ৳100 Special Offer';
+                    applyFontFamilyOnly(prevEl, activeStyle);
+                }
+            }
+        }
+
+        function applySectionFontStyle(sectionKey, styleValue) {
+            const safeStyle = SECTION_FONT_STYLES_MAP[styleValue] ? styleValue : 'normal';
+            const current = getSavedSectionFontStyles();
+            current[sectionKey] = safeStyle;
+            localStorage.setItem('sw_section_font_styles', JSON.stringify(current));
+
+            if (sectionKey === 'category') {
+                const sel = document.getElementById('new-cat-font-style');
+                if (sel) sel.value = safeStyle;
+                document.querySelectorAll('#all-categories-grid-cards, #circle-category-bar, #admin-category-list-box').forEach(box => {
+                    applyFontFamilyOnly(box, safeStyle);
+                });
+            } else if (sectionKey === 'brand') {
+                const sel = document.getElementById('new-brand-font-style');
+                if (sel) sel.value = safeStyle;
+                document.querySelectorAll('#brand-grid-cards, #admin-brand-list-box').forEach(box => {
+                    applyFontFamilyOnly(box, safeStyle);
+                });
+            } else if (sectionKey === 'support') {
+                const sel = document.getElementById('sup-font-style');
+                if (sel) sel.value = safeStyle;
+                const supSec = document.getElementById('social-support-section');
+                applyFontFamilyOnly(supSec, safeStyle);
+            } else if (sectionKey === 'discount') {
+                const sel = document.getElementById('discount-font-style');
+                if (sel) sel.value = safeStyle;
+                const discTab = document.getElementById('tab-discount');
+                applyFontFamilyOnly(discTab, safeStyle);
+                document.querySelectorAll('.discount-off-badge, #det-discount-badge').forEach(badge => {
+                    applyFontFamilyOnly(badge, safeStyle);
+                });
+            }
+
+            updateFontStyleHelperPreview(sectionKey);
+        }
+
+        function syncAllSectionFontStyles() {
+            const saved = getSavedSectionFontStyles();
+            ['category', 'brand', 'support', 'discount'].forEach(key => {
+                applySectionFontStyle(key, saved[key] || 'normal');
+            });
+        }
+
+        /* District search clear (X) button + automatic delivery area detection */
+        function syncDistrictClearButtonVisibility() {
+            const inputEl = document.getElementById('district-search-input');
+            const clearBtn = document.getElementById('district-clear-btn');
+            if (!inputEl || !clearBtn) return;
+            clearBtn.style.display = inputEl.value.trim().length > 0 ? 'inline-flex' : 'none';
+        }
+
+        function clearDistrictSearchInput() {
+            const inputEl = document.getElementById('district-search-input');
+            const selectEl = document.getElementById('order-district');
+            const sugBox = document.getElementById('district-suggestions-box');
+            if (inputEl) {
+                inputEl.value = '';
+                inputEl.focus();
+            }
+            if (selectEl) {
+                selectEl.value = '';
+            }
+            if (sugBox) {
+                sugBox.style.display = 'none';
+            }
+            syncDistrictClearButtonVisibility();
+            autoDetectDeliveryAreaFromDistrict();
+            if (typeof handleDistrictSearchInput === 'function') {
+                handleDistrictSearchInput();
+            }
+        }
+
+        function autoDetectDeliveryAreaFromDistrict() {
+            const districtSelect = document.getElementById('order-district');
+            const deliverySelect = document.getElementById('order-delivery-area');
+            const badgeEl = document.getElementById('delivery-auto-selected-badge');
+            if (!districtSelect || !deliverySelect) return;
+
+            const selectedDistrict = String(districtSelect.value || '').trim();
+            deliverySelect.disabled = true;
+            deliverySelect.setAttribute('aria-disabled', 'true');
+
+            if (!selectedDistrict) {
+                deliverySelect.value = 'outside';
+                if (badgeEl) badgeEl.classList.remove('is-active');
+            } else {
+                deliverySelect.value = selectedDistrict.toLowerCase() === 'dhaka' ? 'inside' : 'outside';
+                if (badgeEl) badgeEl.classList.add('is-active');
+            }
+
+            if (typeof updateCheckoutTotalSummary === 'function') {
+                updateCheckoutTotalSummary();
+            }
+        }
+
+        function handleDistrictSelectionChange() {
+            if (typeof syncDistrictSearchFromSelect === 'function') {
+                syncDistrictSearchFromSelect();
+            }
+            syncDistrictClearButtonVisibility();
+            autoDetectDeliveryAreaFromDistrict();
+        }
+
+        /* Prefill customer name on checkout if logged in */
+        function prefillCheckoutCustomerName() {
+            const nameInput = document.getElementById('order-name');
+            if (!nameInput) return;
+            if (nameInput.value.trim()) return;
+            try {
+                const currUser = JSON.parse(localStorage.getItem('sw_current_user'));
+                if (currUser && currUser.name) {
+                    nameInput.value = currUser.name;
+                }
+            } catch (_) {}
+        }
+
+        /* Attach customer name to newly created order when finalizing */
+        function attachOrderDetailsToLatestOrder(customerName) {
+            const cleanName = String(customerName || '').trim();
+            try {
+                const orders = JSON.parse(localStorage.getItem('sw_orders')) || [];
+                if (!Array.isArray(orders) || orders.length === 0) return;
+
+                let targetOrder = orders[0];
+                const phoneVal = String(document.getElementById('order-phone')?.value || '').trim();
+                if (phoneVal) {
+                    const matched = orders.find(o => String(o.phone || '').includes(phoneVal));
+                    if (matched) targetOrder = matched;
+                }
+
+                if (cleanName) {
+                    targetOrder.customerName = cleanName;
+                    targetOrder.name = cleanName;
+                }
+
+                const cfg = JSON.parse(localStorage.getItem('sw_config')) || {};
+                const insideFee = Number(cfg.insideCharge || cfg.insideTk || 60);
+                const outsideFee = Number(cfg.outsideCharge || cfg.outsideTk || 120);
+                const distVal = String(targetOrder.district || document.getElementById('order-district')?.value || '').trim();
+                const isInside = distVal.toLowerCase() === 'dhaka';
+                const deliveryFee = targetOrder.deliveryFee !== undefined
+                    ? Number(targetOrder.deliveryFee)
+                    : (isInside ? insideFee : outsideFee);
+
+                const grandTotal = Number(targetOrder.total || document.getElementById('chk-grand-total')?.innerText || 0);
+                const subtotal = targetOrder.subtotal !== undefined
+                    ? Number(targetOrder.subtotal)
+                    : Math.max(0, grandTotal - deliveryFee);
+
+                targetOrder.subtotal = subtotal;
+                targetOrder.deliveryFee = deliveryFee;
+                targetOrder.total = grandTotal || (subtotal + deliveryFee);
+
+                localStorage.setItem('sw_orders', JSON.stringify(orders));
+            } catch (_) {}
+        }
+
+        const _origFinalizeAppOrder = window.finalizeAppOrder;
+        window.finalizeAppOrder = function() {
+            const nameInput = document.getElementById('order-name');
+            const customerName = nameInput ? nameInput.value.trim() : '';
+            if (nameInput && !customerName) {
+                if (typeof showSuccessModal === 'function') {
+                    showSuccessModal("নাম প্রয়োজন", "অর্ডার কনফার্ম করতে অনুগ্রহ করে আপনার নাম লিখুন।");
+                } else {
+                    alert("অনুগ্রহ করে আপনার নাম লিখুন।");
+                }
+                nameInput.focus();
+                return;
+            }
+
+            if (typeof _origFinalizeAppOrder === 'function') {
+                _origFinalizeAppOrder();
+            }
+            attachOrderDetailsToLatestOrder(customerName);
+            setTimeout(() => {
+                if (typeof enrichAdminOrdersView === 'function') enrichAdminOrdersView();
+            }, 30);
+        };
+
+        /* Enrich Admin Order Cards with Customer Name, Ordered Products, and Subtotal + Delivery Charge = Total */
+        function escapeHtmlText(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function enrichAdminOrdersView() {
+            const container = document.getElementById('admin-orders-container');
+            if (!container) return;
+
+            let orders = [];
+            try {
+                orders = JSON.parse(localStorage.getItem('sw_orders')) || [];
+            } catch (_) {
+                orders = [];
+            }
+
+            const cfg = (() => {
+                try { return JSON.parse(localStorage.getItem('sw_config')) || {}; }
+                catch (_) { return {}; }
+            })();
+            const insideFee = Number(cfg.insideCharge || cfg.insideTk || 60);
+            const outsideFee = Number(cfg.outsideCharge || cfg.outsideTk || 120);
+
+            const cards = container.querySelectorAll('.order-card, .admin-order-card, [data-order-id]');
+            cards.forEach((card, idx) => {
+                if (card.querySelector('.admin-enriched-order-meta')) return;
+
+                let orderObj = orders[idx] || null;
+                const idAttr = card.getAttribute('data-order-id');
+                if (idAttr) {
+                    const found = orders.find(o => String(o.id) === String(idAttr));
+                    if (found) orderObj = found;
+                } else if (!orderObj) {
+                    const text = card.innerText || '';
+                    const idMatch = text.match(/#(\d+)/);
+                    if (idMatch) {
+                        const found = orders.find(o => String(o.id) === String(idMatch[1]));
+                        if (found) orderObj = found;
+                    }
+                }
+
+                if (!orderObj) return;
+
+                const custName = orderObj.customerName || orderObj.name || orderObj.userName || 'N/A';
+                const items = Array.isArray(orderObj.items)
+                    ? orderObj.items
+                    : (Array.isArray(orderObj.products) ? orderObj.products : []);
+
+                const distVal = String(orderObj.district || '').trim();
+                const areaVal = String(orderObj.deliveryArea || '').toLowerCase();
+                const isInside = areaVal === 'inside' || distVal.toLowerCase() === 'dhaka';
+                const deliveryCharge = orderObj.deliveryFee !== undefined
+                    ? Number(orderObj.deliveryFee)
+                    : (isInside ? insideFee : outsideFee);
+
+                let calcSubtotal = 0;
+                const itemsHtml = items.length > 0
+                    ? `<ul class="admin-enriched-items-list">${items.map(item => {
+                        const pName = item.name || item.title || 'Product';
+                        const qty = Number(item.qty || item.quantity || 1);
+                        const unitPrice = Number(item.price || item.salePrice || 0);
+                        const lineTotal = unitPrice * qty;
+                        calcSubtotal += lineTotal;
+                        return `<li><strong>${escapeHtmlText(pName)}</strong> (${qty}x) — ৳${lineTotal.toLocaleString('en-US')}</li>`;
+                    }).join('')}</ul>`
+                    : `<div style="margin:4px 0 6px;"><strong>Products:</strong> ${escapeHtmlText(orderObj.productSummary || orderObj.productName || 'See order details')}</div>`;
+
+                const totalAmount = Number(orderObj.total || (calcSubtotal + deliveryCharge) || 0);
+                const subtotalAmount = orderObj.subtotal !== undefined
+                    ? Number(orderObj.subtotal)
+                    : (calcSubtotal > 0 ? calcSubtotal : Math.max(0, totalAmount - deliveryCharge));
+
+                const metaEl = document.createElement('div');
+                metaEl.className = 'admin-enriched-order-meta';
+                metaEl.innerHTML = `
+                    <div class="admin-enriched-customer-name">Name: ${escapeHtmlText(custName)}</div>
+                    <div><strong>Ordered Products:</strong></div>
+                    ${itemsHtml}
+                    <div class="admin-enriched-bill-box">
+                        <div>Subtotal: <strong>৳${subtotalAmount.toLocaleString('en-US')}</strong></div>
+                        <div>Delivery Charge (${isInside ? 'Inside Dhaka' : 'Outside Dhaka'}): <strong>৳${deliveryCharge.toLocaleString('en-US')}</strong></div>
+                        <div>Total Payable: <strong>৳${totalAmount.toLocaleString('en-US')}</strong></div>
+                    </div>
+                `;
+
+                const targetAnchor = card.querySelector('.parcel-sticker-box, .order-actions, .order-card-footer') || card;
+                if (targetAnchor === card) {
+                    card.appendChild(metaEl);
+                } else {
+                    targetAnchor.parentNode.insertBefore(metaEl, targetAnchor);
+                }
+            });
+        }
+
+        function getSiteLanguage() {
+            const saved = String(localStorage.getItem('sw_site_lang') || 'bn').toLowerCase();
+            return saved === 'en' ? 'en' : 'bn';
+        }
+
+        function applySiteLanguageUI(langCode) {
+            const lang = langCode === 'en' ? 'en' : 'bn';
+            const dict = SITE_TRANSLATIONS[lang] || SITE_TRANSLATIONS.bn;
+            document.documentElement.setAttribute('lang', dict.htmlLang);
+
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (key && dict[key] !== undefined) {
+                    el.innerText = dict[key];
+                }
+            });
+
+            document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+                const key = el.getAttribute('data-i18n-placeholder');
+                if (key && dict[key] !== undefined) {
+                    el.setAttribute('placeholder', dict[key]);
+                }
+            });
+
+            const btnBn = document.getElementById('lang-choice-bn');
+            const btnEn = document.getElementById('lang-choice-en');
+            const chkBn = document.getElementById('lang-check-bn');
+            const chkEn = document.getElementById('lang-check-en');
+            const statusText = document.getElementById('current-lang-status-text');
+
+            if (btnBn && btnEn) {
+                if (lang === 'bn') {
+                    btnBn.style.background = 'var(--pink-primary, #e83e8c)';
+                    btnBn.style.color = '#ffffff';
+                    btnBn.style.border = 'none';
+                    btnEn.style.background = '#f1f5f9';
+                    btnEn.style.color = '#0f172a';
+                    btnEn.style.border = '1px solid #cbd5e1';
+                } else {
+                    btnEn.style.background = 'var(--pink-primary, #e83e8c)';
+                    btnEn.style.color = '#ffffff';
+                    btnEn.style.border = 'none';
+                    btnBn.style.background = '#f1f5f9';
+                    btnBn.style.color = '#0f172a';
+                    btnBn.style.border = '1px solid #cbd5e1';
+                }
+            }
+
+            if (chkBn) chkBn.style.display = lang === 'bn' ? 'inline-block' : 'none';
+            if (chkEn) chkEn.style.display = lang === 'en' ? 'inline-block' : 'none';
+            if (statusText) statusText.innerText = dict.currentLangValue;
+        }
+
+        function setSiteLanguage(langCode) {
+            const lang = langCode === 'en' ? 'en' : 'bn';
+            localStorage.setItem('sw_site_lang', lang);
+            applySiteLanguageUI(lang);
+            if (typeof showSuccessModal === 'function') {
+                showSuccessModal(
+                    lang === 'en' ? "Language Updated!" : "ভাষা আপডেট হয়েছে!",
+                    lang === 'en' ? "Site language switched to English." : "সাইটের ভাষা বাংলায় পরিবর্তন করা হয়েছে।"
+                );
+            }
+        }
+
+        function syncHeaderWishlistCount() {
+            const wBadge = document.getElementById('wishlist-count');
+            if (!wBadge) return;
+            const list = JSON.parse(localStorage.getItem('sw_wishlist')) || [];
+            const count = Array.isArray(list) ? list.length : 0;
+            wBadge.innerText = String(count);
+            wBadge.style.display = count > 0 ? 'inline-flex' : 'none';
+        }
+
+        function syncAdminStudioV2Stats() {
+            const cfg = JSON.parse(localStorage.getItem('sw_config')) || {};
+            const bName = cfg.brandName || "Glazed by K-Beauty";
+            const subEl = document.getElementById('admin-studio-brand-sub');
+            const footEl = document.getElementById('admin-studio-footer-note');
+            if (subEl) subEl.innerText = bName;
+            if (footEl) footEl.innerHTML = `${bName.toUpperCase()}<br><span>PREMIUM ADMIN CONTROL CENTER</span>`;
+
+            const orders = JSON.parse(localStorage.getItem('sw_orders')) || [];
+            const users = JSON.parse(localStorage.getItem('sw_users')) || [];
+            const prods = Array.isArray(window.allProducts)
+                ? window.allProducts
+                : (JSON.parse(localStorage.getItem('sw_products')) || []);
+
+            let revenue = 0;
+            let pendingCount = 0;
+
+            orders.forEach(ord => {
+                const st = String(ord && ord.status ? ord.status : 'Pending').trim().toLowerCase();
+                if (st === 'approved' || st === 'delivered') {
+                    revenue += Number(ord && ord.total ? ord.total : 0);
+                } else if (st === 'pending') {
+                    pendingCount++;
+                }
+            });
+
+            const revEl = document.getElementById('admin-v2-total-revenue');
+            const ordEl = document.getElementById('admin-v2-total-orders');
+            const prdEl = document.getElementById('admin-v2-total-products');
+            const usrEl = document.getElementById('admin-v2-total-customers');
+            const pendBadgeEl = document.getElementById('admin-v2-recent-pending-badge');
+            const recentListEl = document.getElementById('admin-v2-recent-orders-list');
+
+            if (revEl) revEl.innerText = `৳${revenue.toLocaleString('en-US')}`;
+            if (ordEl) ordEl.innerText = String(orders.length);
+            if (prdEl) prdEl.innerText = String(prods.length);
+            if (usrEl) usrEl.innerText = String(users.length);
+            if (pendBadgeEl) pendBadgeEl.innerText = `Pending: ${pendingCount}`;
+
+            if (recentListEl) {
+                const recentSlice = orders.slice(0, 3);
+                if (recentSlice.length === 0) {
+                    recentListEl.innerHTML = `<div class="admin-v2-recent-empty">কোনো সাম্প্রতিক অর্ডার নেই।</div>`;
+                } else {
+                    recentListEl.innerHTML = recentSlice.map(ord => {
+                        const rawSt = String(ord && ord.status ? ord.status : 'Pending').trim().toLowerCase();
+                        let stLabel = 'Pending';
+                        let stClass = 'is-pending';
+                        if (rawSt === 'delivered') {
+                            stLabel = 'Completed';
+                            stClass = 'is-completed';
+                        } else if (rawSt === 'approved') {
+                            stLabel = 'Approved';
+                            stClass = 'is-approved';
+                        } else if (rawSt === 'rejected') {
+                            stLabel = 'Rejected';
+                            stClass = 'is-rejected';
+                        }
+                        const amt = Number(ord && ord.total ? ord.total : 0).toLocaleString('en-US');
+                        const cName = escapeHtmlText(ord.customerName || ord.name || 'Customer Order');
+                        return `
+                            <div class="admin-v2-recent-item" onclick="openAdminSection('tab-orders', 'Orders')">
+                                <div class="admin-v2-recent-left">
+                                    <div class="admin-v2-recent-id">#${ord.id}</div>
+                                    <div class="admin-v2-recent-sub">${cName}</div>
+                                </div>
+                                <div class="admin-v2-recent-right">
+                                    <div class="admin-v2-recent-amt">৳${amt}</div>
+                                    <span class="admin-v2-recent-status ${stClass}">${stLabel}</span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                }
+            }
+
+            applySiteLanguageUI(getSiteLanguage());
+            syncAllSectionFontStyles();
+            enrichAdminOrdersView();
+            if (typeof renderAdminActivitySection === 'function') renderAdminActivitySection();
+        }
+
+        function openAdminSection(tabId, sectionTitle) {
+            const hub = document.getElementById('admin-control-center-hub');
+            const detail = document.getElementById('admin-section-detail-view');
+            const titleEl = document.getElementById('admin-active-section-title');
+
+            if (hub) hub.style.display = 'none';
+            if (detail) detail.style.display = 'block';
+            if (titleEl && sectionTitle) titleEl.innerText = sectionTitle;
+
+            document.querySelectorAll('.dash-tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.dash-tab-btn').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-tab') === tabId);
+            });
+
+            const targetTab = document.getElementById(tabId);
+            if (targetTab) targetTab.classList.add('active');
+
+            if (typeof renderAdminDashboardData === 'function') {
+                renderAdminDashboardData();
+            }
+            syncAdminStudioV2Stats();
+        }
+
+        function backToAdminControlCenter() {
+            const hub = document.getElementById('admin-control-center-hub');
+            const detail = document.getElementById('admin-section-detail-view');
+            if (detail) detail.style.display = 'none';
+            if (hub) hub.style.display = 'block';
+            syncAdminStudioV2Stats();
+        }
+
+        const _origOpenInlineAdmin = window.openInlineAdmin;
+        window.openInlineAdmin = function() {
+            if (typeof _origOpenInlineAdmin === 'function') {
+                _origOpenInlineAdmin();
+            } else {
+                const dash = document.getElementById('inline-admin-dashboard');
+                const ov = document.getElementById('dash-overlay');
+                if (dash) dash.style.display = 'flex';
+                if (ov) ov.classList.add('active');
+                if (typeof renderAdminDashboardData === 'function') renderAdminDashboardData();
+            }
+            backToAdminControlCenter();
+        };
+
+        document.addEventListener('DOMContentLoaded', () => {
+            applySiteLanguageUI(getSiteLanguage());
+            syncHeaderWishlistCount();
+            syncAllSectionFontStyles();
+            autoDetectDeliveryAreaFromDistrict();
+            syncDistrictClearButtonVisibility();
+            prefillCheckoutCustomerName();
+            enrichAdminOrdersView();
+
+            const distInput = document.getElementById('district-search-input');
+            const distSelect = document.getElementById('order-district');
+            const sugBox = document.getElementById('district-suggestions-box');
+            const ordersBox = document.getElementById('admin-orders-container');
+
+            if (distInput) {
+                distInput.addEventListener('input', () => {
+                    syncDistrictClearButtonVisibility();
+                    autoDetectDeliveryAreaFromDistrict();
+                });
+            }
+            if (distSelect) {
+                distSelect.addEventListener('change', autoDetectDeliveryAreaFromDistrict);
+            }
+            if (sugBox) {
+                sugBox.addEventListener('click', () => {
+                    setTimeout(() => {
+                        syncDistrictClearButtonVisibility();
+                        autoDetectDeliveryAreaFromDistrict();
+                    }, 0);
+                });
+            }
+            if (ordersBox) {
+                const obs = new MutationObserver(() => enrichAdminOrdersView());
+                obs.observe(ordersBox, { childList: true, subtree: true });
+            }
+        });
+    </script>
+</body>
+</html>
