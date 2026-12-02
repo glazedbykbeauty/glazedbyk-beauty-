@@ -1685,6 +1685,7 @@
             let dbRefRoot = null;
             let applyingFromCloud = false;
             const originalSetItem = localStorage.setItem.bind(localStorage);
+            const latestCloudCache = {};
 
             function sanitizeForFirebase(val) {
                 if (val === undefined || typeof val === "function") return null;
@@ -1711,8 +1712,19 @@
                 }
             }
 
+            function pushLocalKeyToCloud(key, rawValue) {
+                if (applyingFromCloud || !dbRefRoot || !SYNC_KEYS.includes(key)) return;
+                const parsed = safeParse(rawValue);
+                const payload = sanitizeForFirebase(parsed);
+                if (payload !== null && payload !== undefined) {
+                    dbRefRoot.child(key).set(payload).catch(function (err) {
+                        console.warn("Firebase push failed for", key, err);
+                    });
+                }
+            }
+
             function refreshStoreAfterCloudUpdate(key, val) {
-                if (key === "sw_products" && Array.isArray(val) && val.length) {
+                if (key === "sw_products" && Array.isArray(val)) {
                     if (typeof normalizeProductsList === "function") {
                         window.allProducts = normalizeProductsList(val);
                     } else {
@@ -1724,21 +1736,21 @@
                     }
                     if (typeof filterProducts === "function") filterProducts();
                     if (typeof renderBrandsUI === "function") renderBrandsUI();
-                } else if (key === "sw_categories" && Array.isArray(val) && val.length) {
+                } else if (key === "sw_categories" && Array.isArray(val)) {
                     if (typeof normalizeCategoriesArray === "function") {
                         window.categories = normalizeCategoriesArray(val);
                     } else {
                         window.categories = val;
                     }
                     if (typeof renderCategoriesUI === "function") renderCategoriesUI();
-                } else if (key === "sw_brands" && Array.isArray(val) && val.length) {
+                } else if (key === "sw_brands" && Array.isArray(val)) {
                     if (typeof normalizeBrandsArray === "function") {
                         window.brands = normalizeBrandsArray(val, window.allProducts);
                     } else {
                         window.brands = val;
                     }
                     if (typeof renderBrandsUI === "function") renderBrandsUI();
-                } else if (key === "sw_banners" && Array.isArray(val) && val.length) {
+                } else if (key === "sw_banners" && Array.isArray(val)) {
                     if (typeof renderBanners === "function") renderBanners();
                 } else if (key === "sw_config" && val && typeof val === "object") {
                     if (typeof loadAdminSettingsToUI === "function") loadAdminSettingsToUI();
@@ -1763,13 +1775,7 @@
 
             localStorage.setItem = function (key, value) {
                 originalSetItem(key, value);
-                if (!applyingFromCloud && dbRefRoot && SYNC_KEYS.includes(key)) {
-                    const parsed = safeParse(value);
-                    const payload = sanitizeForFirebase(parsed);
-                    if (payload !== null && payload !== undefined) {
-                        dbRefRoot.child(key).set(payload).catch(function () {});
-                    }
-                }
+                pushLocalKeyToCloud(key, value);
             };
 
             function startListeners() {
@@ -1792,15 +1798,25 @@
                         }
 
                         const serializedCloud = JSON.stringify(cloudVal);
+                        latestCloudCache[key] = serializedCloud;
                         const currentLocal = localStorage.getItem(key);
                         if (currentLocal !== serializedCloud) {
                             applyingFromCloud = true;
                             originalSetItem(key, serializedCloud);
                             applyingFromCloud = false;
-                            refreshStoreAfterCloudUpdate(key, cloudVal);
                         }
+                        refreshStoreAfterCloudUpdate(key, cloudVal);
                     });
                 });
+
+                setTimeout(function () {
+                    SYNC_KEYS.forEach(function (key) {
+                        const curr = localStorage.getItem(key);
+                        if (curr !== null && latestCloudCache[key] !== curr) {
+                            pushLocalKeyToCloud(key, curr);
+                        }
+                    });
+                }, 600);
             }
 
             if (document.readyState === "loading") {
