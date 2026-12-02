@@ -94,6 +94,23 @@
             padding-top: 6px;
             border-top: 1px dashed #cbd5e1;
         }
+        .firebase-live-sync-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.16);
+            color: #10b981;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+        }
+        .firebase-live-sync-pill.is-offline {
+            background: rgba(245, 158, 11, 0.16);
+            color: #f59e0b;
+            border-color: rgba(245, 158, 11, 0.35);
+        }
     </style>
 </head>
 <body>
@@ -243,6 +260,9 @@
                     </div>
                 </div>
                 <div class="admin-v2-hero-right">
+                    <span id="firebase-sync-status-badge" class="firebase-live-sync-pill is-offline">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> SYNCING
+                    </span>
                     <span class="admin-v2-online-badge"><i class="fa-solid fa-circle"></i> ONLINE</span>
                     <button type="button" class="admin-studio-close-btn admin-v2-close-btn" onclick="closeInlineAdmin()" title="বন্ধ করুন">
                         <i class="fa-solid fa-xmark"></i>
@@ -1650,7 +1670,7 @@
         <p data-i18n="footerCopy">© ২০২৬ Glazed by K-Beauty | সর্বস্বত্ব সংরক্ষিত</p>
     </footer>
 
-    <!-- Firebase SDK & Realtime Database Auto-Sync -->
+    <!-- Firebase SDK & Realtime Database Live Auto-Sync (Before script.js) -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <script>
@@ -1667,25 +1687,43 @@
         window.firebaseConfig = window.FIREBASE_CONFIG;
 
         (function setupCompleteFirebaseRealtimeSync() {
-            const SYNC_KEYS = [
-                "sw_products",
-                "sw_categories",
-                "sw_brands",
-                "sw_banners",
-                "sw_config",
-                "sw_social",
-                "sw_brand_hero_cfg",
-                "sw_orders",
-                "sw_users",
-                "sw_section_font_styles",
-                "sw_site_lang",
-                "sw_user_activities"
-            ];
+            const KEY_TO_NODE = {
+                "sw_products": "products",
+                "sw_categories": "categories",
+                "sw_brands": "brands",
+                "sw_banners": "banners",
+                "sw_config": "config",
+                "sw_social": "social",
+                "sw_brand_hero_cfg": "brandHeroConfig",
+                "sw_orders": "orders",
+                "sw_users": "users",
+                "sw_order_serial": "orderSerial",
+                "sw_user_presence": "userPresence",
+                "sw_user_activity": "userActivity",
+                "sw_user_activities": "userActivities",
+                "sw_section_font_styles": "sectionFontStyles",
+                "sw_site_lang": "siteLang"
+            };
+            const SYNC_KEYS = Object.keys(KEY_TO_NODE);
 
-            let dbRefRoot = null;
+            let dbSyncRoot = null;
+            let dbDirectRoot = null;
             let applyingFromCloud = false;
+            let isConnectedToFirebase = false;
             const originalSetItem = localStorage.setItem.bind(localStorage);
             const latestCloudCache = {};
+
+            function updateFirebaseBadge() {
+                const badge = document.getElementById("firebase-sync-status-badge");
+                if (!badge) return;
+                if (isConnectedToFirebase) {
+                    badge.classList.remove("is-offline");
+                    badge.innerHTML = '<i class="fa-solid fa-cloud-check"></i> LIVE SYNC';
+                } else {
+                    badge.classList.add("is-offline");
+                    badge.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> SYNCING';
+                }
+            }
 
             function sanitizeForFirebase(val) {
                 if (val === undefined || typeof val === "function") return null;
@@ -1713,23 +1751,25 @@
             }
 
             function pushLocalKeyToCloud(key, rawValue) {
-                if (applyingFromCloud || !dbRefRoot || !SYNC_KEYS.includes(key)) return;
+                if (applyingFromCloud || !dbSyncRoot || !SYNC_KEYS.includes(key)) return;
                 const parsed = safeParse(rawValue);
                 const payload = sanitizeForFirebase(parsed);
                 if (payload !== null && payload !== undefined) {
-                    dbRefRoot.child(key).set(payload).catch(function (err) {
-                        console.warn("Firebase push failed for", key, err);
+                    dbSyncRoot.child(key).set(payload).catch(function (err) {
+                        console.warn("Firebase store_sync push failed for", key, err);
                     });
+                    const namedNode = KEY_TO_NODE[key];
+                    if (dbDirectRoot && namedNode) {
+                        dbDirectRoot.child(namedNode).set(payload).catch(function () {});
+                    }
                 }
             }
 
             function refreshStoreAfterCloudUpdate(key, val) {
                 if (key === "sw_products" && Array.isArray(val)) {
-                    if (typeof normalizeProductsList === "function") {
-                        window.allProducts = normalizeProductsList(val);
-                    } else {
-                        window.allProducts = val;
-                    }
+                    window.allProducts = typeof normalizeProductsList === "function"
+                        ? normalizeProductsList(val)
+                        : val;
                     if (typeof normalizeBrandsArray === "function") {
                         const savedBrands = safeParse(localStorage.getItem("sw_brands")) || window.brands || [];
                         window.brands = normalizeBrandsArray(savedBrands, window.allProducts);
@@ -1737,21 +1777,19 @@
                     if (typeof filterProducts === "function") filterProducts();
                     if (typeof renderBrandsUI === "function") renderBrandsUI();
                 } else if (key === "sw_categories" && Array.isArray(val)) {
-                    if (typeof normalizeCategoriesArray === "function") {
-                        window.categories = normalizeCategoriesArray(val);
-                    } else {
-                        window.categories = val;
-                    }
+                    window.categories = typeof normalizeCategoriesArray === "function"
+                        ? normalizeCategoriesArray(val)
+                        : val;
                     if (typeof renderCategoriesUI === "function") renderCategoriesUI();
+                    if (typeof filterProducts === "function") filterProducts();
                 } else if (key === "sw_brands" && Array.isArray(val)) {
-                    if (typeof normalizeBrandsArray === "function") {
-                        window.brands = normalizeBrandsArray(val, window.allProducts);
-                    } else {
-                        window.brands = val;
-                    }
+                    window.brands = typeof normalizeBrandsArray === "function"
+                        ? normalizeBrandsArray(val, window.allProducts)
+                        : val;
                     if (typeof renderBrandsUI === "function") renderBrandsUI();
                 } else if (key === "sw_banners" && Array.isArray(val)) {
                     if (typeof renderBanners === "function") renderBanners();
+                    if (typeof updateBannerPosition === "function") updateBannerPosition();
                 } else if (key === "sw_config" && val && typeof val === "object") {
                     if (typeof loadAdminSettingsToUI === "function") loadAdminSettingsToUI();
                     if (typeof updateCheckoutTotalSummary === "function") updateCheckoutTotalSummary();
@@ -1761,7 +1799,7 @@
                     if (typeof renderUserPaymentHistory === "function") renderUserPaymentHistory();
                 } else if (key === "sw_users" && Array.isArray(val)) {
                     if (typeof enforceBannedUserGuard === "function") enforceBannedUserGuard();
-                } else if (key === "sw_user_activities" && Array.isArray(val)) {
+                } else if ((key === "sw_user_activities" || key === "sw_user_activity") && val) {
                     if (typeof renderAdminActivitySection === "function") renderAdminActivitySection();
                 } else if (key === "sw_section_font_styles" && typeof syncAllSectionFontStyles === "function") {
                     syncAllSectionFontStyles();
@@ -1771,6 +1809,7 @@
 
                 if (typeof renderAdminDashboardData === "function") renderAdminDashboardData();
                 if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
+                if (typeof enrichAdminOrdersView === "function") enrichAdminOrdersView();
             }
 
             localStorage.setItem = function (key, value) {
@@ -1783,16 +1822,27 @@
                 if (!window.firebase.apps || !window.firebase.apps.length) {
                     window.firebase.initializeApp(window.FIREBASE_CONFIG);
                 }
-                dbRefRoot = window.firebase.database().ref("store_sync");
+                window.db = window.firebase.database();
+                dbDirectRoot = window.db.ref();
+                dbSyncRoot = window.db.ref("store_sync");
+
+                window.db.ref(".info/connected").on("value", function (snap) {
+                    isConnectedToFirebase = snap.val() === true;
+                    updateFirebaseBadge();
+                });
 
                 SYNC_KEYS.forEach(function (key) {
-                    dbRefRoot.child(key).on("value", function (snapshot) {
+                    dbSyncRoot.child(key).on("value", function (snapshot) {
                         const cloudVal = snapshot.val();
                         if (cloudVal === null || cloudVal === undefined) {
                             const localVal = safeParse(localStorage.getItem(key));
                             const cleanLocal = sanitizeForFirebase(localVal);
                             if (cleanLocal !== null && cleanLocal !== undefined) {
-                                dbRefRoot.child(key).set(cleanLocal).catch(function () {});
+                                dbSyncRoot.child(key).set(cleanLocal).catch(function () {});
+                                const namedNode = KEY_TO_NODE[key];
+                                if (dbDirectRoot && namedNode) {
+                                    dbDirectRoot.child(namedNode).set(cleanLocal).catch(function () {});
+                                }
                             }
                             return;
                         }
@@ -1816,14 +1866,23 @@
                             pushLocalKeyToCloud(key, curr);
                         }
                     });
+                    if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
                 }, 600);
             }
 
+            window.refreshFirebaseLiveUI = function () {
+                if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
+                if (typeof enrichAdminOrdersView === "function") enrichAdminOrdersView();
+                updateFirebaseBadge();
+            };
+
             if (document.readyState === "loading") {
                 document.addEventListener("DOMContentLoaded", function () {
+                    updateFirebaseBadge();
                     setTimeout(startListeners, 50);
                 });
             } else {
+                updateFirebaseBadge();
                 setTimeout(startListeners, 50);
             }
         })();
