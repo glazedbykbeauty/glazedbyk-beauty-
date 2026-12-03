@@ -543,7 +543,7 @@ function syncAllLocalStoreToFirebase() {
 
 function seedInitialFirebaseIfEmpty() {
     if (!firebaseInitialized || !firebaseDb) return;
-    const keysToSeed = ["sw_products", "sw_categories", "sw_brands", "sw_banners", "sw_config"];
+    const keysToSeed = ["sw_categories", "sw_brands", "sw_banners", "sw_config"];
     keysToSeed.forEach(key => {
         firebaseDb.ref(`store_sync/${key}`).get().then((snap) => {
             const existing = snap.val();
@@ -641,10 +641,17 @@ function attachFirebaseListeners() {
 
     firebaseDb.ref("store_sync/sw_products").on("value", (snap) => {
         const val = snap.val();
-        if (!Array.isArray(val)) return;
         isApplyingRemoteSync = true;
         try {
-            allProducts = normalizeProductsList(val);
+            if (val === null || val === undefined) {
+                allProducts = [];
+            } else if (Array.isArray(val)) {
+                allProducts = normalizeProductsList(val);
+            } else if (typeof val === "object") {
+                allProducts = normalizeProductsList(Object.values(val));
+            } else {
+                allProducts = [];
+            }
             localStorage.setItem("sw_products", JSON.stringify(allProducts));
             brands = normalizeBrandsArray(safeJsonParse("sw_brands", defaultBrands), allProducts);
             localStorage.setItem("sw_brands", JSON.stringify(brands));
@@ -4954,34 +4961,35 @@ function renderAdminDashboardData() {
         const bName = getBrandName(bItem);
         const bImg = getBrandImg(bItem);
         if (!bName || bName === "সব ব্র্যান্ড") return;
-        const count = allProducts.filter(p => p.brand === bName).length;
-        const bStatus = getBrandStatus(bItem, count);
+        const cnt = allProducts.filter(p => p.brand === bName).length;
+        const bStatus = getBrandStatus(bItem, cnt);
+        const bCrop = getBrandCrop(bItem);
         const cropPrefix = `edit-brand-${idx}`;
-        const brandCropperHtml = buildCropperControlsHtml(cropPrefix, getBrandCrop(bItem), "brand-crop-stage", bImg, "ব্র্যান্ড ব্যানার ফ্রেম");
+        const brandCropperHtml = buildCropperControlsHtml(cropPrefix, bCrop, "brand-crop-stage", bImg || (allProducts.find(p => p.brand === bName)?.img || FALLBACK_IMG_URL), "ব্র্যান্ড লোগো/ছবির ফ্রেম");
 
         brandBox.innerHTML += `
-            <div class="modern-brand-card">
-                <div class="m-brand-top">
-                    <span class="m-brand-title">${escapeHtmlAttr(bName)}</span>
-                    <span class="m-brand-count">${count} টি পণ্য</span>
+            <div class="modern-brand-edit-card">
+                <div class="m-brand-row-top">
+                    <input type="text" id="brand-name-edit-${idx}" value="${escapeHtmlAttr(bName)}" class="plain-input" style="padding:7px 10px; font-size:0.84rem; font-weight:700; flex:1;" placeholder="ব্র্যান্ড নাম">
+                    <span class="m-brand-count-badge">${cnt} টি পণ্য</span>
                 </div>
-                <div class="m-brand-fields">
-                    <input type="text" id="brand-img-edit-${idx}" value="${escapeHtmlAttr(bImg)}" class="plain-input" style="padding:7px 10px; font-size:0.8rem;" placeholder="ব্র্যান্ড ছবির URL বা Gallery" oninput="syncMediaCropLive('${escapeJsSingleQuote(cropPrefix)}', this.value)">
-                    <label for="brand-img-file-${idx}" class="gallery-upload-btn" style="padding:7px 10px; font-size:0.76rem;">
+                <div class="m-brand-row-bottom">
+                    <input type="text" id="brand-img-edit-${idx}" value="${escapeHtmlAttr(bImg)}" class="plain-input" style="padding:7px 10px; font-size:0.78rem; flex:1; min-width:110px;" placeholder="ব্র্যান্ড ছবির URL বা Gallery" oninput="syncMediaCropLive('${escapeJsSingleQuote(cropPrefix)}', this.value)">
+                    <label for="brand-img-file-${idx}" class="gallery-upload-btn" style="padding:7px 10px; font-size:0.75rem;">
                         <i class="fa-solid fa-images"></i> Gallery
                     </label>
                     <input type="file" id="brand-img-file-${idx}" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'brand-img-edit-${idx}', null, '${escapeJsSingleQuote(cropPrefix)}')">
+                </div>
+                <div class="m-brand-row-status">
                     <select id="brand-status-edit-${idx}" class="m-brand-status-select">
-                        <option value="Available" ${bStatus === "Available" ? "selected" : ""}>Available (Explore)</option>
-                        <option value="Coming Soon" ${bStatus === "Coming Soon" ? "selected" : ""}>Coming Soon</option>
+                        <option value="Available" ${bStatus === "Available" ? "selected" : ""}>Available</option>
                         <option value="Stock Out" ${bStatus === "Stock Out" ? "selected" : ""}>Stock Out</option>
+                        <option value="Coming Soon" ${bStatus === "Coming Soon" ? "selected" : ""}>Coming Soon</option>
                     </select>
+                    <button type="button" class="m-cat-save-btn" onclick="updateBrand(${idx})">Save</button>
+                    <button type="button" class="m-cat-del-btn" onclick="deleteBrand(${idx})">Delete</button>
                 </div>
                 ${brandCropperHtml}
-                <div class="m-brand-actions">
-                    <button type="button" class="m-brand-save-btn" onclick="updateBrand(${idx})">Save</button>
-                    <button type="button" class="m-brand-del-btn" onclick="deleteBrand(${idx})">Delete</button>
-                </div>
             </div>
         `;
     });
@@ -4992,26 +5000,23 @@ function renderAdminDashboardData() {
         newBannerHolder.innerHTML = buildCropperControlsHtml("new-banner", { scale: 1, x: 0, y: 0 }, "banner-crop-stage", curUrl, "নতুন ব্যানার ছবির ফ্রেম");
     }
 
-    const bannerBox = document.getElementById("admin-banner-list-box");
-    bannerBox.innerHTML = "";
     const banners = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners));
-    banners.forEach((bObj, i) => {
-        const cropPrefix = `edit-banner-${i}`;
-        const bannerCropperHtml = buildCropperControlsHtml(cropPrefix, bObj.crop, "banner-crop-stage", bObj.url, `ব্যানার #${i + 1} ফ্রেম ক্রপ`);
+    const bList = document.getElementById("admin-banner-list");
+    bList.innerHTML = "";
+    banners.forEach((bObj, idx) => {
+        const cropPrefix = `edit-banner-${idx}`;
+        const bannerCropperHtml = buildCropperControlsHtml(cropPrefix, bObj.crop, "banner-crop-stage", bObj.url, "ব্যানার ছবির ফ্রেম");
 
-        bannerBox.innerHTML += `
-            <div class="modern-banner-card">
-                <div class="m-banner-head">
-                    <span>ব্যানার #${i + 1}</span>
-                    <button type="button" class="m-banner-del-btn" onclick="deleteBanner(${i})">Delete</button>
-                </div>
-                <div class="m-banner-row">
-                    <input type="text" id="banner-url-edit-${i}" value="${escapeHtmlAttr(bObj.url)}" class="plain-input" style="padding:7px 10px; font-size:0.8rem; flex:1;" placeholder="ব্যানার ছবির URL বা Gallery" oninput="syncMediaCropLive('${escapeJsSingleQuote(cropPrefix)}', this.value)">
-                    <label for="banner-file-${i}" class="gallery-upload-btn" style="padding:7px 10px; font-size:0.76rem;">
+        bList.innerHTML += `
+            <div class="modern-banner-edit-card">
+                <div class="m-banner-edit-top">
+                    <input type="text" id="banner-url-edit-${idx}" value="${escapeHtmlAttr(bObj.url)}" class="plain-input" style="padding:7px 10px; font-size:0.78rem; flex:1; min-width:110px;" placeholder="ব্যানার ছবির URL বা Gallery" oninput="syncMediaCropLive('${escapeJsSingleQuote(cropPrefix)}', this.value)">
+                    <label for="banner-file-edit-${idx}" class="gallery-upload-btn" style="padding:7px 9px; font-size:0.74rem;">
                         <i class="fa-solid fa-images"></i> Gallery
                     </label>
-                    <input type="file" id="banner-file-${i}" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'banner-url-edit-${i}', null, '${escapeJsSingleQuote(cropPrefix)}')">
-                    <button type="button" class="m-banner-save-btn" onclick="updateBanner(${i})">Save</button>
+                    <input type="file" id="banner-file-edit-${idx}" accept="image/*" style="display:none;" onchange="handleGalleryImageUpload(event, 'banner-url-edit-${idx}', null, '${escapeJsSingleQuote(cropPrefix)}')">
+                    <button type="button" class="m-cat-save-btn" onclick="updateBanner(${idx})">Save</button>
+                    <button type="button" class="m-cat-del-btn" onclick="deleteBanner(${idx})">Delete</button>
                 </div>
                 ${bannerCropperHtml}
             </div>
@@ -5019,25 +5024,28 @@ function renderAdminDashboardData() {
     });
 }
 
-function updateOrderStatus(orderId, newStatus, customRejectReason = "") {
-    let orders = safeJsonParse("sw_orders", []);
-    const targetStatus = normalizeOrderStatus(newStatus);
-    orders = orders.map(o => {
+function updateOrderStatus(orderId, newStatus, rejectReason = "") {
+    const cleanStatus = normalizeOrderStatus(newStatus);
+    if (cleanStatus === "Rejected" && !String(rejectReason || "").trim()) {
+        openRejectReasonBox(orderId);
+        return;
+    }
+
+    const orders = safeJsonParse("sw_orders", []);
+    const updatedOrders = orders.map(o => {
         if (String(o.id) === String(orderId)) {
-            o.status = targetStatus;
-            if (targetStatus === "Rejected") {
-                o.rejectReason = String(customRejectReason || o.rejectReason || "অ্যাডমিন কর্তৃক রিজেক্ট করা হয়েছে").trim();
-            } else {
-                o.rejectReason = "";
-            }
+            return {
+                ...o,
+                status: cleanStatus,
+                rejectReason: cleanStatus === "Rejected" ? String(rejectReason || "").trim() : ""
+            };
         }
         return o;
     });
-    if (targetStatus !== "Rejected" && pendingRejectOrderId === orderId) {
-        pendingRejectOrderId = null;
-    }
+
+    safeLocalStorageSet("sw_orders", updatedOrders);
+    if (pendingRejectOrderId === orderId) pendingRejectOrderId = null;
     editingOrderStatusMap[orderId] = false;
-    safeLocalStorageSet("sw_orders", orders);
     renderAdminDashboardData();
     refreshAccountCounters();
     renderUserOrdersHistory();
@@ -5047,97 +5055,55 @@ function updateOrderStatus(orderId, newStatus, customRejectReason = "") {
 function deleteOrder(orderId) {
     let orders = safeJsonParse("sw_orders", []);
     orders = orders.filter(o => String(o.id) !== String(orderId));
-    if (pendingRejectOrderId === orderId) {
-        pendingRejectOrderId = null;
-    }
-    delete editingOrderStatusMap[orderId];
     safeLocalStorageSet("sw_orders", orders);
+    if (pendingRejectOrderId === orderId) pendingRejectOrderId = null;
+    delete editingOrderStatusMap[orderId];
     renderAdminDashboardData();
     refreshAccountCounters();
     renderUserOrdersHistory();
     renderUserPaymentHistory();
 }
 
-function toggleUserBan(phone) {
-    const cleanTargetPhone = normalizeBdPhone(phone);
-    let users = safeJsonParse("sw_users", []);
-    let targetUserName = "";
-    let nowBanned = false;
-
-    users = users.map(u => {
-        if (normalizeBdPhone(u.phone) === cleanTargetPhone) {
-            u.phone = cleanTargetPhone;
-            u.isBanned = !u.isBanned;
-            nowBanned = u.isBanned;
-            targetUserName = u.name || cleanTargetPhone;
-        }
-        return u;
-    });
-
-    safeLocalStorageSet("sw_users", users);
-
-    if (nowBanned) {
-        const presenceMap = safeJsonParse("sw_user_presence", {});
-        presenceMap[cleanTargetPhone] = { online: false, lastSeen: Date.now() };
-        localStorage.setItem("sw_user_presence", JSON.stringify(presenceMap));
-        if (firebaseInitialized && firebaseDb && !isApplyingRemoteSync) {
-            try {
-                firebaseDb.ref(`store_sync/user_presence/${cleanTargetPhone}`).set(sanitizeForFirebase(presenceMap[cleanTargetPhone])).catch(() => {});
-            } catch (err) {}
-        }
-
-        if (currentUser && normalizeBdPhone(currentUser.phone) === cleanTargetPhone) {
-            currentUser = null;
-            localStorage.removeItem("sw_logged_user");
-            checkAuthUIState();
-        }
-    }
-
-    renderAdminUsersSection();
-    showSuccessModal(
-        nowBanned ? "ব্যান করা হয়েছে!" : "আনব্যান করা হয়েছে!",
-        nowBanned
-            ? `${targetUserName} (${cleanTargetPhone}) কে ব্যান করা হয়েছে।`
-            : `${targetUserName} (${cleanTargetPhone}) কে আনব্যান করা হয়েছে।`
-    );
-}
-
 function addNewProduct() {
     ensureProductTitleStylePickerExists();
     const name = document.getElementById("ap-name").value.trim();
+    const brandSelect = document.getElementById("ap-brand-select");
+    const brand = brandSelect ? brandSelect.value.trim() : "";
+    const cat = document.getElementById("ap-cat").value.trim();
     const styleEl = document.getElementById("ap-title-style");
     const titleStyle = normalizeTitleStyleKey(styleEl ? styleEl.value : "normal");
-
-    const brand = document.getElementById("ap-brand-select").value;
-    const category = document.getElementById("ap-cat").value;
     const price = Number(document.getElementById("ap-price").value);
-    const pctInput = document.getElementById("ap-discount-pct");
-    const flatTkInput = document.getElementById("ap-discount-flat") || document.getElementById("ap-flat-tk");
-    const discountPercent = pctInput ? getDiscountPercent({ discountPercent: pctInput.value }) : 0;
-    const flatDiscountTk = flatTkInput ? getFlatDiscountTk({ flatDiscountTk: flatTkInput.value }) : 0;
-
     const cost = Number(document.getElementById("ap-cost").value) || 0;
-    const stock = document.getElementById("ap-stock").value || "Available";
-    const isNew = document.getElementById("ap-isnew").checked;
-    const img = document.getElementById("ap-img").value.trim();
+    const stock = document.getElementById("ap-stock").value;
+    const isNew = document.getElementById("ap-isnew") ? document.getElementById("ap-isnew").checked : false;
+    const img = document.getElementById("ap-img").value.trim() || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=400";
     const img2 = document.getElementById("ap-img2").value.trim();
     const img3 = document.getElementById("ap-img3").value.trim();
     const description = document.getElementById("ap-desc").value.trim();
 
-    if (!name || !price || !img) {
-        showSuccessModal("ত্রুটি!", "প্রোডাক্টের নাম, দাম এবং ছবি আবশ্যক!", null, true);
-        return;
+    if (!name || !price || !brand) { showSuccessModal("ত্রুটি!", "নাম, ব্র্যান্ড ও দাম আবশ্যক!", null, true); return; }
+
+    const existingBrandObj = brands.find(b => getBrandName(b).toLowerCase() === brand.toLowerCase());
+    if (!existingBrandObj) {
+        brands.push({ name: brand, img: "", status: "Available", crop: { scale: 1, x: 0, y: 0 } });
+        brands = normalizeBrandsArray(brands, [...allProducts, { brand }]);
+        safeLocalStorageSet("sw_brands", brands);
+        renderBrandsUI();
+    } else if (getBrandStatus(existingBrandObj, 1) === "Coming Soon" && stock === "Available") {
+        existingBrandObj.status = "Available";
+        safeLocalStorageSet("sw_brands", brands);
+        renderBrandsUI();
     }
 
     const newProd = {
         id: Date.now(),
         name,
-        titleStyle,
         brand,
-        category,
+        category: cat,
+        titleStyle,
         price,
-        discountPercent,
-        flatDiscountTk,
+        discountPercent: 0,
+        flatDiscountTk: 0,
         cost,
         stock,
         isNew,
@@ -5150,98 +5116,86 @@ function addNewProduct() {
     allProducts.unshift(newProd);
     safeLocalStorageSet("sw_products", allProducts);
 
-    brands = normalizeBrandsArray(brands, allProducts);
-    safeLocalStorageSet("sw_brands", brands);
-
     document.getElementById("ap-name").value = "";
-    if (styleEl) styleEl.value = "normal";
     document.getElementById("ap-price").value = "";
-    if (pctInput) pctInput.value = "";
-    if (flatTkInput) flatTkInput.value = "";
     document.getElementById("ap-cost").value = "";
     document.getElementById("ap-img").value = "";
     document.getElementById("ap-img2").value = "";
     document.getElementById("ap-img3").value = "";
     document.getElementById("ap-desc").value = "";
+    if (styleEl) styleEl.value = "normal";
+    if (document.getElementById("ap-isnew")) document.getElementById("ap-isnew").checked = false;
+    selectNewProductStatus("Available", document.querySelector(".p-status-pill"));
 
-    const prev1 = document.getElementById("prev-ap-img1");
-    const prev2 = document.getElementById("prev-ap-img2");
-    const prev3 = document.getElementById("prev-ap-img3");
-    if (prev1) { prev1.src = ""; prev1.style.display = "none"; }
-    if (prev2) { prev2.src = ""; prev2.style.display = "none"; }
-    if (prev3) { prev3.src = ""; prev3.style.display = "none"; }
-
-    const stockInput = document.getElementById("ap-stock");
-    if (stockInput) stockInput.value = "Available";
-    document.querySelectorAll(".p-status-pill").forEach((btn, idx) => {
-        if (idx === 0) btn.classList.add("active");
-        else btn.classList.remove("active");
-    });
-
-    currentCategory = "সব";
-    currentBrand = "সব ব্র্যান্ড";
-    refreshAllStoreViewsAfterSync();
-    showSuccessModal("অভিনন্দন!", "নতুন প্রোডাক্ট সফলভাবে যোগ করা হয়েছে!");
+    filterProducts();
+    renderBrandsUI();
+    renderAdminDashboardData();
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "নতুন প্রোডাক্ট যুক্ত করা হয়েছে!");
 }
 
 function updateAdminProduct(id) {
-    const nameVal = document.getElementById(`prod-name-${id}`).value.trim();
-    const priceVal = Number(document.getElementById(`prod-price-${id}`).value);
-    const stockVal = document.getElementById(`prod-stock-${id}`).value;
-    const isNewVal = document.getElementById(`prod-isnew-${id}`).checked;
-    const styleEl = document.getElementById(`prod-style-${id}`);
-    const styleVal = styleEl ? normalizeTitleStyleKey(styleEl.value) : "normal";
+    const newName = document.getElementById(`prod-name-${id}`).value.trim();
+    const newPrice = Number(document.getElementById(`prod-price-${id}`).value);
+    const newStock = document.getElementById(`prod-stock-${id}`).value;
+    const isNewChecked = document.getElementById(`prod-isnew-${id}`) ? document.getElementById(`prod-isnew-${id}`).checked : false;
+    const styleSelect = document.getElementById(`prod-style-${id}`);
+    const newStyle = styleSelect ? normalizeTitleStyleKey(styleSelect.value) : undefined;
 
-    if (!nameVal || !priceVal) { showSuccessModal("ত্রুটি!", "নাম ও দাম সঠিকভাবে দিন!", null, true); return; }
-
+    if (!newName || !newPrice) { showSuccessModal("ত্রুটি!", "নাম ও দাম খালি রাখা যাবে না!", null, true); return; }
     allProducts = allProducts.map(p => {
         if (p.id === id) {
-            const { rating, reviewCount, ...cleanP } = p;
             return {
-                ...cleanP,
-                name: nameVal,
-                titleStyle: styleVal,
-                price: priceVal,
-                stock: stockVal,
-                isNew: isNewVal
+                ...p,
+                name: newName,
+                price: newPrice,
+                stock: newStock,
+                isNew: isNewChecked,
+                titleStyle: newStyle !== undefined ? newStyle : normalizeTitleStyleKey(p.titleStyle)
             };
         }
         return p;
     });
-
     safeLocalStorageSet("sw_products", allProducts);
-    refreshAllStoreViewsAfterSync();
+    filterProducts();
+    renderAdminDashboardData();
     showSuccessModal("সফলভাবে সেভ হয়েছে!", "প্রোডাক্ট আপডেট করা হয়েছে!");
 }
 
 function deleteAdminProduct(id) {
-    allProducts = allProducts.filter(p => p.id !== id);
-    safeLocalStorageSet("sw_products", allProducts);
+    allProducts = allProducts.filter(p => String(p.id) !== String(id));
+    localStorage.setItem("sw_products", JSON.stringify(allProducts));
+    if (firebaseInitialized && firebaseDb && !isApplyingRemoteSync) {
+        firebaseDb.ref("store_sync/sw_products").set(allProducts.length ? sanitizeForFirebase(allProducts) : []).catch(() => {});
+    }
     refreshAllStoreViewsAfterSync();
     showSuccessModal("ডিলিট হয়েছে!", "প্রোডাক্টটি মুছে ফেলা হয়েছে।", null, true);
 }
 
-function addCategory() {
-    const name = document.getElementById("new-cat-name").value.trim();
-    const img = document.getElementById("new-cat-img").value.trim() || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=200";
+function addNewCategory() {
+    const nameInput = document.getElementById("new-cat-name");
+    const imgInput = document.getElementById("new-cat-img");
+    const name = nameInput ? nameInput.value.trim() : "";
+    const img = imgInput ? imgInput.value.trim() : "";
     const crop = readCropperValues("new-cat");
     if (!name) return;
-    if (categories.some(c => c.name === name)) { showSuccessModal("সতর্কতা!", "এই ক্যাটাগরি ইতিমধ্যে আছে!", null, true); return; }
-    categories.push({ name, img, crop });
-    safeLocalStorageSet("sw_categories", categories);
-    document.getElementById("new-cat-name").value = "";
-    document.getElementById("new-cat-img").value = "";
-    refreshAllStoreViewsAfterSync();
-    showSuccessModal("অভিনন্দন!", "নতুন ক্যাটাগরি যোগ হয়েছে!");
+
+    const finalImg = img || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=200";
+    if (!categories.some(c => c.name === name)) {
+        categories.push({ name, img: finalImg, crop });
+        safeLocalStorageSet("sw_categories", categories);
+        if (nameInput) nameInput.value = "";
+        if (imgInput) imgInput.value = "";
+        renderCategoriesUI();
+        renderAdminDashboardData();
+        showSuccessModal("সফলভাবে সেভ হয়েছে!", "নতুন ক্যাটাগরি যোগ করা হয়েছে!");
+    }
 }
 
 function updateCategory(idx) {
-    const nameEl = document.getElementById(`cat-name-edit-${idx}`);
-    const imgEl = document.getElementById(`cat-img-edit-${idx}`);
-    if (!nameEl || !imgEl || !categories[idx]) return;
-
-    const newName = nameEl.value.trim();
-    const newImg = imgEl.value.trim() || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=200";
+    const nameInput = document.getElementById(`cat-name-edit-${idx}`);
+    const imgInput = document.getElementById(`cat-img-edit-${idx}`);
+    const newName = nameInput ? nameInput.value.trim() : "";
+    const newImg = imgInput ? imgInput.value.trim() : "";
     const newCrop = readCropperValues(`edit-cat-${idx}`);
 
     if (!newName) {
@@ -5249,190 +5203,280 @@ function updateCategory(idx) {
         return;
     }
 
-    const oldName = categories[idx].name;
-    categories[idx] = { name: newName, img: newImg, crop: newCrop };
-    safeLocalStorageSet("sw_categories", categories);
+    const oldCatObj = categories[idx];
+    const oldName = oldCatObj ? oldCatObj.name : "";
 
-    if (oldName !== newName) {
+    categories[idx] = {
+        name: newName,
+        img: newImg || (oldCatObj && oldCatObj.img) || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=200",
+        crop: newCrop
+    };
+
+    if (oldName && oldName !== newName) {
         allProducts = allProducts.map(p => (p.category === oldName ? { ...p, category: newName } : p));
         safeLocalStorageSet("sw_products", allProducts);
         if (currentCategory === oldName) currentCategory = newName;
     }
 
-    refreshAllStoreViewsAfterSync();
+    safeLocalStorageSet("sw_categories", categories);
+    renderCategoriesUI();
+    filterProducts();
+    renderAdminDashboardData();
     showSuccessModal("সফলভাবে সেভ হয়েছে!", "ক্যাটাগরি আপডেট করা হয়েছে!");
 }
 
 function deleteCategory(idx) {
-    const targetCat = categories[idx];
-    if (!targetCat || targetCat.name === "সব") return;
-    if (currentCategory === targetCat.name) currentCategory = "সব";
+    const removed = categories[idx];
     categories.splice(idx, 1);
     safeLocalStorageSet("sw_categories", categories);
-    refreshAllStoreViewsAfterSync();
+    if (removed && currentCategory === removed.name) {
+        currentCategory = "সব";
+    }
+    renderCategoriesUI();
+    filterProducts();
+    renderAdminDashboardData();
+    showSuccessModal("ডিলিট হয়েছে!", "ক্যাটাগরি ডিলিট করা হয়েছে।", null, true);
 }
 
-function addBrand() {
-    const name = document.getElementById("new-brand-name").value.trim();
+function addNewBrand() {
+    const nameInput = document.getElementById("new-brand-name");
     const imgInput = document.getElementById("new-brand-img-input");
-    const statusInput = document.getElementById("new-brand-status-input");
+    const statusSelect = document.getElementById("new-brand-status");
+    const name = nameInput ? nameInput.value.trim() : "";
     const img = imgInput ? imgInput.value.trim() : "";
-    const status = statusInput ? statusInput.value : "Available";
+    const status = statusSelect ? normalizeBrandStatus(statusSelect.value, 0) : "Available";
     const crop = readCropperValues("new-brand");
 
     if (!name) return;
-    if (!brands.some(b => getBrandName(b) === name)) {
-        brands.push({ name, img, status, crop });
-        safeLocalStorageSet("sw_brands", brands);
-        document.getElementById("new-brand-name").value = "";
-        if (imgInput) imgInput.value = "";
-        if (statusInput) statusInput.value = "Available";
-        const prevB = document.getElementById("prev-new-brand-img");
-        if (prevB) { prevB.src = ""; prevB.style.display = "none"; }
-        refreshAllStoreViewsAfterSync();
-        showSuccessModal("অভিনন্দন!", "নতুন ব্র্যান্ড যোগ হয়েছে!");
+
+    const existingIdx = brands.findIndex(b => getBrandName(b).toLowerCase() === name.toLowerCase());
+    if (existingIdx > -1) {
+        const curImg = getBrandImg(brands[existingIdx]);
+        const curCrop = getBrandCrop(brands[existingIdx]);
+        brands[existingIdx] = {
+            name: getBrandName(brands[existingIdx]),
+            img: img || curImg,
+            status,
+            crop: img ? crop : curCrop
+        };
     } else {
-        showSuccessModal("সতর্কতা!", "এই ব্র্যান্ডটি ইতিমধ্যে আছে!", null, true);
+        brands.push({ name, img, status, crop });
     }
+
+    brands = normalizeBrandsArray(brands, allProducts);
+    safeLocalStorageSet("sw_brands", brands);
+    if (nameInput) nameInput.value = "";
+    if (imgInput) imgInput.value = "";
+    if (statusSelect) statusSelect.value = "Available";
+    renderBrandsUI();
+    renderAdminDashboardData();
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "নতুন ব্র্যান্ড যুক্ত করা হয়েছে!");
 }
 
 function updateBrand(idx) {
-    const item = brands[idx];
-    if (!item) return;
-    const bName = getBrandName(item);
-    const imgEl = document.getElementById(`brand-img-edit-${idx}`);
-    const statusEl = document.getElementById(`brand-status-edit-${idx}`);
-    const newImg = imgEl ? imgEl.value.trim() : getBrandImg(item);
-    const newStatus = statusEl ? statusEl.value : getBrandStatus(item);
+    const nameInput = document.getElementById(`brand-name-edit-${idx}`);
+    const imgInput = document.getElementById(`brand-img-edit-${idx}`);
+    const statusSelect = document.getElementById(`brand-status-edit-${idx}`);
+    const newName = nameInput ? nameInput.value.trim() : "";
+    const newImg = imgInput ? imgInput.value.trim() : "";
     const newCrop = readCropperValues(`edit-brand-${idx}`);
 
-    brands[idx] = { name: bName, img: newImg, status: newStatus, crop: newCrop };
+    if (!newName) {
+        showSuccessModal("ত্রুটি!", "ব্র্যান্ডের নাম খালি রাখা যাবে না।", null, true);
+        return;
+    }
+
+    const oldBrandItem = brands[idx];
+    const oldName = getBrandName(oldBrandItem);
+    const prodCount = allProducts.filter(p => p.brand === newName || p.brand === oldName).length;
+    const newStatus = statusSelect ? normalizeBrandStatus(statusSelect.value, prodCount) : "Available";
+
+    brands[idx] = {
+        name: newName,
+        img: newImg,
+        status: newStatus,
+        crop: newCrop
+    };
+
+    if (oldName && oldName !== newName) {
+        allProducts = allProducts.map(p => (p.brand === oldName ? { ...p, brand: newName } : p));
+        safeLocalStorageSet("sw_products", allProducts);
+        if (currentBrand === oldName) currentBrand = newName;
+    }
+
+    brands = normalizeBrandsArray(brands, allProducts);
     safeLocalStorageSet("sw_brands", brands);
-    refreshAllStoreViewsAfterSync();
-    showSuccessModal("সফলভাবে সেভ হয়েছে!", `${bName} ব্র্যান্ডের ছবি, ক্রপ ও স্ট্যাটাস আপডেট হয়েছে!`);
+    renderBrandsUI();
+    filterProducts();
+    renderAdminDashboardData();
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "ব্র্যান্ডের তথ্য, স্ট্যাটাস ও ছবি আপডেট হয়েছে!");
 }
 
 function deleteBrand(idx) {
-    const item = brands[idx];
-    if (!item || getBrandName(item) === "সব ব্র্যান্ড") return;
-    if (currentBrand === getBrandName(item)) currentBrand = "সব ব্র্যান্ড";
+    const bName = getBrandName(brands[idx]);
+    if (!bName || bName === "সব ব্র্যান্ড") return;
     brands.splice(idx, 1);
+    brands = normalizeBrandsArray(brands, allProducts);
     safeLocalStorageSet("sw_brands", brands);
-    refreshAllStoreViewsAfterSync();
+    if (currentBrand === bName) currentBrand = "সব ব্র্যান্ড";
+    renderBrandsUI();
+    filterProducts();
+    renderAdminDashboardData();
+    showSuccessModal("ডিলিট হয়েছে!", "ব্র্যান্ড ডিলিট করা হয়েছে।", null, true);
 }
 
-function addBanner() {
-    const url = document.getElementById("new-banner-url").value.trim();
+function addNewBanner() {
+    const urlInput = document.getElementById("new-banner-url");
+    const url = urlInput ? urlInput.value.trim() : "";
     const crop = readCropperValues("new-banner");
     if (!url) return;
+
     const banners = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners));
     banners.push({ url, crop });
     safeLocalStorageSet("sw_banners", banners);
-    document.getElementById("new-banner-url").value = "";
-    const prevBanner = document.getElementById("prev-new-banner");
-    if (prevBanner) { prevBanner.src = ""; prevBanner.style.display = "none"; }
+    if (urlInput) urlInput.value = "";
     renderBanners();
     renderAdminDashboardData();
-    showSuccessModal("অভিনন্দন!", "নতুন ব্যানার যোগ হয়েছে!");
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "নতুন ব্যানার যুক্ত হয়েছে!");
 }
 
 function updateBanner(idx) {
+    const urlInput = document.getElementById(`banner-url-edit-${idx}`);
+    const newUrl = urlInput ? urlInput.value.trim() : "";
+    const newCrop = readCropperValues(`edit-banner-${idx}`);
+
     const banners = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners));
-    const urlEl = document.getElementById(`banner-url-edit-${idx}`);
-    if (!urlEl || !banners[idx]) return;
-    const nextUrl = urlEl.value.trim();
-    if (!nextUrl) {
-        showSuccessModal("ত্রুটি!", "ব্যানারের ছবির লিংক খালি রাখা যাবে না।", null, true);
-        return;
-    }
+    if (!banners[idx]) return;
+
     banners[idx] = {
-        url: nextUrl,
-        crop: readCropperValues(`edit-banner-${idx}`)
+        url: newUrl || banners[idx].url,
+        crop: newCrop
     };
+
     safeLocalStorageSet("sw_banners", banners);
+    currentBannerIndex = Math.min(currentBannerIndex, banners.length - 1);
     renderBanners();
+    updateBannerPosition();
     renderAdminDashboardData();
-    showSuccessModal("সফলভাবে সেভ হয়েছে!", `ব্যানার #${idx + 1} আপডেট হয়েছে!`);
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "ব্যানার আপডেট করা হয়েছে!");
 }
 
 function deleteBanner(idx) {
-    let banners = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners));
+    const banners = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners));
+    if (banners.length <= 1) { showSuccessModal("সতর্কতা!", "কমপক্ষে ১টি ব্যানার থাকা আবশ্যক!", null, true); return; }
     banners.splice(idx, 1);
-    if (!banners.length) {
-        banners = normalizeBannersArray(defaultBanners);
-    }
     safeLocalStorageSet("sw_banners", banners);
+    currentBannerIndex = 0;
     renderBanners();
+    updateBannerPosition();
+    renderAdminDashboardData();
+    showSuccessModal("ডিলিট হয়েছে!", "ব্যানার ডিলিট করা হয়েছে।", null, true);
+}
+
+function toggleUserBan(phone) {
+    const targetClean = normalizeBdPhone(phone);
+    let users = safeJsonParse("sw_users", []);
+    let targetIsNowBanned = false;
+
+    users = users.map(u => {
+        if (normalizeBdPhone(u.phone) === targetClean) {
+            u.isBanned = !u.isBanned;
+            targetIsNowBanned = Boolean(u.isBanned);
+        }
+        return u;
+    });
+
+    safeLocalStorageSet("sw_users", users);
+
+    if (currentUser && normalizeBdPhone(currentUser.phone) === targetClean && targetIsNowBanned) {
+        enforceBannedUserGuard();
+    }
+
     renderAdminDashboardData();
 }
 
-function saveStoreSettings() {
-    const config = safeJsonParse("sw_config", {});
-    const brandName = document.getElementById("set-brand-name").value.trim();
-    const phone = document.getElementById("set-phone").value.trim();
-    const insideTk = document.getElementById("set-inside-tk").value.trim();
-    const outsideTk = document.getElementById("set-outside-tk").value.trim();
-    const logoUrl = document.getElementById("set-logo-url").value.trim();
-    const pass = document.getElementById("set-admin-pass").value.trim();
+function saveAdminSettings() {
+    const prevConfig = safeJsonParse("sw_config", {});
+    const rawNewPass = document.getElementById("cfg-pass").value.trim();
+    const finalPassword = rawNewPass || prevConfig.password || DEFAULT_ADMIN_PASS;
     const rangeEl = document.getElementById("page-logo-size-range");
-    const logoHeight = rangeEl ? Number(rangeEl.value) : (Number(config.logoHeight) || 42);
+    const logoHeight = rangeEl ? Number(rangeEl.value) : (Number(prevConfig.logoHeight) || 42);
+    const logoUrlInput = document.getElementById("banner-page-logo-url");
+    const logoUrl = logoUrlInput && logoUrlInput.value.trim()
+        ? logoUrlInput.value.trim()
+        : (prevConfig.logoUrl || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=200");
 
-    const updatedConfig = {
-        ...config,
-        brandName: brandName || "Glazed by K-Beauty",
-        phone: phone || "8801339885546",
-        insideTk: insideTk || "60",
-        outsideTk: outsideTk || "120",
-        logoUrl: logoUrl || config.logoUrl || "",
-        logoHeight: logoHeight,
-        password: pass || config.password || DEFAULT_ADMIN_PASS
+    const config = {
+        ...prevConfig,
+        brandName: document.getElementById("cfg-brand-name").value.trim() || "Glazed by K-Beauty",
+        phone: document.getElementById("cfg-phone").value.trim() || "01339885546",
+        insideTk: Number(document.getElementById("cfg-inside-tk").value) || 60,
+        outsideTk: Number(document.getElementById("cfg-outside-tk").value) || 120,
+        password: finalPassword,
+        logoUrl,
+        logoHeight
     };
+    safeLocalStorageSet("sw_config", config);
 
-    safeLocalStorageSet("sw_config", updatedConfig);
-
-    const soc = {
-        fb: document.getElementById("set-fb-url").value.trim() || "https://facebook.com",
-        wa: document.getElementById("set-wa-url").value.trim() || "https://wa.me/8801339885546",
-        messenger: document.getElementById("set-msg-url").value.trim() || "https://m.me"
+    const prevSocial = safeJsonParse("sw_social", {});
+    const social = {
+        ...prevSocial,
+        fb: document.getElementById("soc-fb").value.trim() || "https://facebook.com",
+        wa: document.getElementById("soc-wa").value.trim() || "https://wa.me/8801339885546",
+        messenger: document.getElementById("soc-msg").value.trim() || "https://m.me"
     };
-    safeLocalStorageSet("sw_social", soc);
+    safeLocalStorageSet("sw_social", social);
 
     loadAdminSettingsToUI();
-    updateCheckoutTotalSummary();
-    showSuccessModal("অভিনন্দন!", "সব সেটিংস সফলভাবে সেভ হয়েছে!");
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "সেটিংস সফলভাবে সেভ হয়েছে!");
 }
 
 function loadAdminSettingsToUI() {
     const config = safeJsonParse("sw_config", {});
-    const soc = safeJsonParse("sw_social", {
-        fb: "https://facebook.com",
-        wa: "https://wa.me/8801339885546",
-        messenger: "https://m.me"
-    });
+    const social = safeJsonParse("sw_social", {});
 
-    if (document.getElementById("set-brand-name")) document.getElementById("set-brand-name").value = config.brandName || "Glazed by K-Beauty";
-    if (document.getElementById("set-phone")) document.getElementById("set-phone").value = config.phone || "8801339885546";
-    if (document.getElementById("set-inside-tk")) document.getElementById("set-inside-tk").value = config.insideTk || "60";
-    if (document.getElementById("set-outside-tk")) document.getElementById("set-outside-tk").value = config.outsideTk || "120";
-    if (document.getElementById("set-logo-url")) document.getElementById("set-logo-url").value = config.logoUrl || "";
-    if (document.getElementById("banner-page-logo-url")) document.getElementById("banner-page-logo-url").value = config.logoUrl || "";
-    if (document.getElementById("set-admin-pass")) document.getElementById("set-admin-pass").value = config.password || DEFAULT_ADMIN_PASS;
-    if (document.getElementById("set-fb-url")) document.getElementById("set-fb-url").value = soc.fb || "";
-    if (document.getElementById("set-wa-url")) document.getElementById("set-wa-url").value = soc.wa || "";
-    if (document.getElementById("set-msg-url")) document.getElementById("set-msg-url").value = soc.messenger || "";
+    const bName = config.brandName || "Glazed by K-Beauty";
+    const hTitle = document.getElementById("header-brand-title");
+    if (hTitle) hTitle.innerText = bName;
+    const dTitle = document.getElementById("drawer-brand-title");
+    if (dTitle) dTitle.innerText = bName;
+    const fTitle = document.getElementById("footer-brand-title");
+    if (fTitle) fTitle.innerText = bName;
 
-    const brandTitle = config.brandName || "Glazed by K-Beauty";
-    const hBrandName = document.getElementById("header-brand-name");
-    const dBrandName = document.getElementById("drawer-brand-name");
-    const fBrandName = document.getElementById("footer-brand-name");
-    if (hBrandName) hBrandName.innerText = brandTitle;
-    if (dBrandName) dBrandName.innerText = brandTitle;
-    if (fBrandName) fBrandName.innerText = brandTitle;
+    const logoUrl = config.logoUrl || "https://images.pexels.com/photos/3762879/pexels-photo-3762879.jpeg?auto=compress&cs=tinysrgb&w=200";
+    const bLogo = document.getElementById("brand-logo");
+    if (bLogo) bLogo.src = logoUrl;
+    const bannerPageLogoInput = document.getElementById("banner-page-logo-url");
+    if (bannerPageLogoInput) bannerPageLogoInput.value = config.logoUrl || "";
 
-    if (config.logoUrl) {
-        const logoImg = document.getElementById("brand-logo");
-        if (logoImg) logoImg.src = config.logoUrl;
-    }
+    const logoHeight = Number(config.logoHeight) || 42;
+    updatePageLogoSize(logoHeight, false);
 
-    updatePageLogoSize(Number(config.logoHeight) || 42, false);
+    if (document.getElementById("cfg-brand-name")) document.getElementById("cfg-brand-name").value = bName;
+    if (document.getElementById("cfg-phone")) document.getElementById("cfg-phone").value = config.phone || "01339885546";
+    if (document.getElementById("cfg-inside-tk")) document.getElementById("cfg-inside-tk").value = config.insideTk || 60;
+    if (document.getElementById("cfg-outside-tk")) document.getElementById("cfg-outside-tk").value = config.outsideTk || 120;
+    if (document.getElementById("cfg-pass")) document.getElementById("cfg-pass").value = config.password || DEFAULT_ADMIN_PASS;
+
+    if (document.getElementById("soc-fb")) document.getElementById("soc-fb").value = social.fb || "https://facebook.com";
+    if (document.getElementById("soc-wa")) document.getElementById("soc-wa").value = social.wa || "https://wa.me/8801339885546";
+    if (document.getElementById("soc-msg")) document.getElementById("soc-msg").value = social.messenger || "https://m.me";
 }
+
+function resetAllStoreData() {
+    ["sw_products", "sw_categories", "sw_brands", "sw_banners", "sw_config", "sw_social", "sw_brand_hero_cfg", "sw_orders", "sw_users", "sw_order_serial", "sw_user_presence", "sw_user_activity"].forEach(k => localStorage.removeItem(k));
+    if (firebaseInitialized && firebaseDb) {
+        FIREBASE_SYNC_KEYS.forEach(k => {
+            firebaseDb.ref(`store_sync/${k}`).remove().catch(() => {});
+        });
+    }
+    location.reload();
+}
+
+window.StoreSyncEngine = {
+    init: initFirebaseRealtimeSync,
+    pushKey: pushStoreKeyToFirebase,
+    syncAll: syncAllLocalStoreToFirebase,
+    getStatus: getFirebaseSyncStatus,
+    isApplyingRemote: () => isApplyingRemoteSync
+};
