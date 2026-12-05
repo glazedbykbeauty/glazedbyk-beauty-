@@ -5480,3 +5480,549 @@ window.StoreSyncEngine = {
     getStatus: getFirebaseSyncStatus,
     isApplyingRemote: () => isApplyingRemoteSync
 };
+/* =====================================================================
+   admin-fixes.js  (script.js er EKDOM SHESH e paste korun)
+   Apnar ager kono code muche ba komano hoy nai. Shudhu notun function add
+   kora hoyeche ar kichu function er upor wrapper / override deya hoyeche.
+   index.html e kono change lagbe na.
+   ===================================================================== */
+
+/* Purano inline Firebase sync (index.html er vitore) bondho kora.
+   script.js er sync ta ekhon ekai kaj korbe (ar window.firebaseConfig
+   diye config ta ager moto pabe). */
+window.FIREBASE_CONFIG = null;
+
+/* Notification modal jeno admin panel er upore dekhay */
+(function injectFixStyles() {
+    const st = document.createElement("style");
+    st.id = "admin-fixes-styles";
+    st.textContent = "#modal-overlay-bg{z-index:100000 !important;} #custom-success-modal{z-index:100001 !important;}";
+    document.head.appendChild(st);
+})();
+
+/* ---------------------------------------------------------------
+   1) Admin session flag
+   Shudhu admin panel khulle (password dile) store-er data (product,
+   category, brand, banner, config, social) Firebase e push hobe.
+   Customer er phone er purano data ar Firebase ke overwrite korte parbe na.
+   --------------------------------------------------------------- */
+window.__adminSessionActive = false;
+
+const __origOpenInlineAdminFix = openInlineAdmin;
+openInlineAdmin = function () {
+    window.__adminSessionActive = true;
+    __origOpenInlineAdminFix();
+};
+
+/* ---------------------------------------------------------------
+   2) Firebase push (script.js er function override)
+   --------------------------------------------------------------- */
+const ADMIN_ONLY_SYNC_KEYS = [
+    "sw_products",
+    "sw_categories",
+    "sw_brands",
+    "sw_banners",
+    "sw_config",
+    "sw_social",
+    "sw_brand_hero_cfg"
+];
+
+const SYNC_KEY_TO_ROOT_NODE = {
+    sw_products: "products",
+    sw_categories: "categories",
+    sw_brands: "brands",
+    sw_banners: "banners",
+    sw_config: "config",
+    sw_social: "social",
+    sw_brand_hero_cfg: "brandHeroConfig",
+    sw_orders: "orders",
+    sw_users: "users",
+    sw_order_serial: "orderSerial"
+};
+
+function pushStoreKeyToFirebase(key, value) {
+    if (!firebaseInitialized || !firebaseDb || isApplyingRemoteSync) return;
+    if (ADMIN_ONLY_SYNC_KEYS.includes(key) && !window.__adminSessionActive) return;
+    try {
+        const cleanPayload = sanitizeForFirebase(value);
+        firebaseDb.ref(`store_sync/${key}`).set(cleanPayload).then(() => {
+            lastFirebaseSyncAt = Date.now();
+        }).catch(() => {});
+
+        const rootNode = SYNC_KEY_TO_ROOT_NODE[key];
+        if (rootNode) {
+            firebaseDb.ref(rootNode).set(cleanPayload).catch(() => {});
+        }
+    } catch (err) {}
+}
+
+/* ---------------------------------------------------------------
+   3) Font style + language sync, LIVE SYNC badge
+   --------------------------------------------------------------- */
+const EXTRA_SYNC_KEYS = ["sw_section_font_styles", "sw_site_lang"];
+let __applyingExtraSync = false;
+const __nativeProtoSetItem = Storage.prototype.setItem;
+
+Storage.prototype.setItem = function (key, value) {
+    __nativeProtoSetItem.call(this, key, value);
+    if (
+        this === window.localStorage &&
+        !__applyingExtraSync &&
+        EXTRA_SYNC_KEYS.includes(key) &&
+        window.__adminSessionActive &&
+        firebaseInitialized &&
+        firebaseDb
+    ) {
+        try {
+            let parsed = value;
+            try { parsed = JSON.parse(value); } catch (e) {}
+            firebaseDb.ref(`store_sync/${key}`).set(sanitizeForFirebase(parsed)).catch(() => {});
+        } catch (e) {}
+    }
+};
+
+function updateFirebaseSyncBadge(isOnline) {
+    const badge = document.getElementById("firebase-sync-status-badge");
+    if (!badge) return;
+    badge.classList.toggle("is-offline", !isOnline);
+    badge.innerHTML = isOnline
+        ? '<i class="fa-solid fa-circle-check"></i> LIVE SYNC'
+        : '<i class="fa-solid fa-cloud-arrow-up"></i> SYNCING';
+}
+
+function attachExtraFirebaseListeners() {
+    if (!firebaseInitialized || !firebaseDb) {
+        setTimeout(attachExtraFirebaseListeners, 400);
+        return;
+    }
+    if (window.__extraListenersAttached) return;
+    window.__extraListenersAttached = true;
+
+    firebaseDb.ref(".info/connected").on("value", function (snap) {
+        updateFirebaseSyncBadge(snap.val() === true);
+    });
+
+    EXTRA_SYNC_KEYS.forEach(function (key) {
+        firebaseDb.ref(`store_sync/${key}`).on("value", function (snap) {
+            const val = snap.val();
+            if (val === null || val === undefined) return;
+            __applyingExtraSync = true;
+            try {
+                __nativeProtoSetItem.call(window.localStorage, key, typeof val === "string" ? val : JSON.stringify(val));
+                if (key === "sw_section_font_styles" && typeof syncAllSectionFontStyles === "function") {
+                    syncAllSectionFontStyles();
+                }
+                if (key === "sw_site_lang" && typeof applySiteLanguageUI === "function") {
+                    applySiteLanguageUI(val === "en" ? "en" : "bn");
+                }
+            } finally {
+                __applyingExtraSync = false;
+            }
+        });
+    });
+}
+window.addEventListener("load", attachExtraFirebaseListeners);
+
+/* Cloud theke kono update ashle admin stat card / order card refresh */
+let __cloudRefreshTimer = null;
+window.addEventListener("firebase:synced", function () {
+    clearTimeout(__cloudRefreshTimer);
+    __cloudRefreshTimer = setTimeout(function () {
+        if (typeof syncAdminStudioV2Stats === "function") syncAdminStudioV2Stats();
+        if (typeof enrichAdminOrdersView === "function") enrichAdminOrdersView();
+    }, 250);
+});
+
+/* ---------------------------------------------------------------
+   4) Admin panel er input / button jeno remote update e reset na hoy
+   --------------------------------------------------------------- */
+function isAdminTypingNow() {
+    const ae = document.activeElement;
+    return Boolean(
+        ae && ae.closest && ae.closest("#inline-admin-dashboard") &&
+        /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)
+    );
+}
+
+function fillAdminFormsFromStore() {
+    const cfg = safeJsonParse("sw_config", {});
+    const soc = safeJsonParse("sw_social", {});
+    const setIdle = function (id, v) {
+        const el = document.getElementById(id);
+        if (el && document.activeElement !== el) el.value = v || "";
+    };
+    setIdle("set-whatsapp-num", cfg.phone || "8801339885546");
+    setIdle("sup-wa", soc.supportWa);
+    setIdle("sup-messenger", soc.supportMessenger);
+    setIdle("soc-fb", soc.fb);
+    setIdle("soc-wa", soc.wa);
+    setIdle("soc-messenger", soc.messenger);
+
+    const drawerTitle = document.getElementById("drawer-brand-title");
+    if (drawerTitle && cfg.brandName) drawerTitle.innerText = cfg.brandName;
+}
+
+const __origRenderAdminDashboardData = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    if (isApplyingRemoteSync && isAdminTypingNow()) return;
+    __origRenderAdminDashboardData();
+    fillAdminFormsFromStore();
+};
+
+const __origRenderAdminUsersSection = renderAdminUsersSection;
+renderAdminUsersSection = function () {
+    if (isApplyingRemoteSync) {
+        const tab = document.getElementById("tab-users");
+        if (tab && !tab.classList.contains("active")) return;
+        if (isAdminTypingNow()) return;
+    }
+    __origRenderAdminUsersSection();
+};
+
+const __origLoadAdminSettingsToUI = loadAdminSettingsToUI;
+loadAdminSettingsToUI = function () {
+    __origLoadAdminSettingsToUI();
+    fillAdminFormsFromStore();
+};
+
+/* Recent order e click korle sothik section khulbe */
+function openAdminControlSection(tabId) {
+    if (typeof openAdminSection === "function") {
+        openAdminSection(tabId, adminSectionTitles[tabId] || "Section");
+    }
+}
+
+/* ---------------------------------------------------------------
+   5) Cropper (Category / Brand / Banner add form)
+   index.html e id gulo: new-cat-*, new-brand-*, new-banner-*
+   --------------------------------------------------------------- */
+function getNewMediaUrlInputId(kind) {
+    if (kind === "cat") return "new-cat-img";
+    if (kind === "brand") return "new-brand-img-input";
+    return "new-banner-url";
+}
+
+function updateNewMediaCropper(kind) {
+    const sEl = document.getElementById(`new-${kind}-scale`);
+    const xEl = document.getElementById(`new-${kind}-x`);
+    const yEl = document.getElementById(`new-${kind}-y`);
+    const img = document.getElementById(`new-${kind}-crop-img`);
+    const scale = sEl ? Number(sEl.value) || 100 : 100;
+    const x = xEl ? Number(xEl.value) || 0 : 0;
+    const y = yEl ? Number(yEl.value) || 0 : 0;
+
+    const sLbl = document.getElementById(`new-${kind}-scale-val`);
+    const xLbl = document.getElementById(`new-${kind}-x-val`);
+    const yLbl = document.getElementById(`new-${kind}-y-val`);
+    if (sLbl) sLbl.innerText = `${scale}%`;
+    if (xLbl) xLbl.innerText = `${x}%`;
+    if (yLbl) yLbl.innerText = `${y}%`;
+
+    if (img) img.style.transform = `translate(${x / 2}%, ${y / 2}%) scale(${scale / 100})`;
+}
+
+function refreshNewMediaCropper(kind) {
+    const urlEl = document.getElementById(getNewMediaUrlInputId(kind));
+    const box = document.getElementById(`new-${kind}-cropper-box`);
+    const img = document.getElementById(`new-${kind}-crop-img`);
+    if (!urlEl || !box || !img) return;
+
+    const url = urlEl.value.trim();
+    if (!url) {
+        box.style.display = "none";
+        return;
+    }
+    img.src = url;
+    box.style.display = "block";
+    updateNewMediaCropper(kind);
+}
+
+function resetNewMediaCropper(kind) {
+    const sEl = document.getElementById(`new-${kind}-scale`);
+    const xEl = document.getElementById(`new-${kind}-x`);
+    const yEl = document.getElementById(`new-${kind}-y`);
+    if (sEl) sEl.value = 100;
+    if (xEl) xEl.value = 0;
+    if (yEl) yEl.value = 0;
+    updateNewMediaCropper(kind);
+}
+
+function clearNewMediaFormUI(kind, previewId, fileInputId) {
+    const box = document.getElementById(`new-${kind}-cropper-box`);
+    if (box) box.style.display = "none";
+    resetNewMediaCropper(kind);
+    const prev = previewId ? document.getElementById(previewId) : null;
+    if (prev) { prev.src = ""; prev.style.display = "none"; }
+    const fileEl = fileInputId ? document.getElementById(fileInputId) : null;
+    if (fileEl) fileEl.value = "";
+}
+
+/* script.js er readCropperValues override: new-* form er slider o porbe */
+function readCropperValues(prefixId) {
+    const scaleEl = document.getElementById(`crop-scale-${prefixId}`);
+    const xEl = document.getElementById(`crop-x-${prefixId}`);
+    const yEl = document.getElementById(`crop-y-${prefixId}`);
+
+    if (scaleEl || xEl || yEl) {
+        return normalizeCropData({
+            scale: scaleEl ? Number(scaleEl.value) : 1,
+            x: xEl ? Number(xEl.value) : 0,
+            y: yEl ? Number(yEl.value) : 0
+        });
+    }
+
+    const nScale = document.getElementById(`${prefixId}-scale`);
+    const nX = document.getElementById(`${prefixId}-x`);
+    const nY = document.getElementById(`${prefixId}-y`);
+    if (nScale || nX || nY) {
+        return normalizeCropData({
+            scale: (nScale ? Number(nScale.value) : 100) / 100,
+            x: (nX ? Number(nX.value) : 0) / 2,
+            y: (nY ? Number(nY.value) : 0) / 2
+        });
+    }
+
+    return normalizeCropData({ scale: 1, x: 0, y: 0 });
+}
+
+/* script.js er handleGalleryImageUpload override: upload er por cropper o dekhabe */
+function handleGalleryImageUpload(event, targetInputId, previewId, cropPrefixId = null) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+        showSuccessModal("ভুল ফাইল!", "দয়া করে একটি ছবি (Image) ফাইল সিলেক্ট করুন।", null, true);
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        const img = new Image();
+        img.onload = function () {
+            const maxDim = 900;
+            let width = img.width;
+            let height = img.height;
+
+            if (width > maxDim || height > maxDim) {
+                if (width > height) {
+                    height = Math.round((height * maxDim) / width);
+                    width = maxDim;
+                } else {
+                    width = Math.round((width * maxDim) / height);
+                    height = maxDim;
+                }
+            }
+
+            const canvas = document.createElement("canvas");
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+            const inputEl = document.getElementById(targetInputId);
+            if (inputEl) {
+                inputEl.value = dataUrl;
+                inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+
+            const prevEl = previewId ? document.getElementById(previewId) : null;
+            if (prevEl) {
+                prevEl.src = dataUrl;
+                prevEl.style.display = "block";
+            }
+
+            if (cropPrefixId) {
+                syncMediaCropLive(cropPrefixId, dataUrl);
+            }
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+/* ---------------------------------------------------------------
+   6) HTML button er naam e je function gulo chilo na
+   --------------------------------------------------------------- */
+
+/* "প্রোডাক্ট পাবলিশ করুন" button */
+function addNewProductByAdmin() {
+    /* HTML e checkbox id = ap-is-new, kintu addNewProduct() khoje ap-isnew */
+    const realChk = document.getElementById("ap-is-new");
+    let shim = document.getElementById("ap-isnew");
+    if (!shim) {
+        shim = document.createElement("input");
+        shim.type = "checkbox";
+        shim.id = "ap-isnew";
+        shim.style.display = "none";
+        document.body.appendChild(shim);
+    }
+    shim.checked = Boolean(realChk && realChk.checked);
+
+    const before = allProducts.length;
+    addNewProduct();
+
+    if (allProducts.length > before) {
+        shim.checked = false;
+        if (realChk) realChk.checked = false;
+        [["ap-img-preview", "ap-img-file"], ["ap-img2-preview", "ap-img2-file"], ["ap-img3-preview", "ap-img3-file"]].forEach(function (pair) {
+            const prev = document.getElementById(pair[0]);
+            if (prev) { prev.src = ""; prev.style.display = "none"; }
+            const fileEl = document.getElementById(pair[1]);
+            if (fileEl) fileEl.value = "";
+        });
+    }
+}
+
+/* "+ নতুন ক্যাটাগরি যোগ করুন" button */
+function addNewCategory() {
+    const nameEl = document.getElementById("new-cat-name");
+    if (!nameEl || !nameEl.value.trim()) {
+        showSuccessModal("ত্রুটি!", "ক্যাটাগরির নাম লিখুন।", null, true);
+        return;
+    }
+    const before = categories.length;
+    addCategory();
+    if (categories.length > before) {
+        clearNewMediaFormUI("cat", "new-cat-img-preview", "new-cat-img-file");
+        updateFontStyleHelperPreview("category");
+    }
+}
+
+/* "+ যোগ" (Brand) button */
+function addNewBrandByAdmin() {
+    const nameEl = document.getElementById("new-brand-name-input");
+    const imgEl = document.getElementById("new-brand-img-input");
+    const statusEl = document.getElementById("new-brand-status-select");
+
+    const name = nameEl ? nameEl.value.trim() : "";
+    if (!name) {
+        showSuccessModal("ত্রুটি!", "ব্র্যান্ডের নাম লিখুন।", null, true);
+        return;
+    }
+    if (brands.some(b => getBrandName(b).toLowerCase() === name.toLowerCase())) {
+        showSuccessModal("সতর্কতা!", "এই ব্র্যান্ডটি ইতিমধ্যে আছে!", null, true);
+        return;
+    }
+
+    const img = imgEl ? imgEl.value.trim() : "";
+    const status = normalizeBrandStatus(statusEl ? statusEl.value : "Available", 0);
+    const crop = readCropperValues("new-brand");
+
+    brands.push({ name, img, status, crop });
+    safeLocalStorageSet("sw_brands", brands);
+
+    if (nameEl) nameEl.value = "";
+    if (imgEl) imgEl.value = "";
+    if (statusEl) statusEl.value = "Available";
+    clearNewMediaFormUI("brand", "new-brand-img-preview", "new-brand-img-file");
+    updateFontStyleHelperPreview("brand");
+
+    refreshAllStoreViewsAfterSync();
+    showSuccessModal("অভিনন্দন!", "নতুন ব্র্যান্ড যোগ হয়েছে!");
+}
+
+/* "+ যুক্ত" (Banner) button */
+function addBannerImage() {
+    const urlEl = document.getElementById("new-banner-url");
+    if (!urlEl || !urlEl.value.trim()) {
+        showSuccessModal("ত্রুটি!", "ব্যানারের ছবির URL দিন অথবা Gallery থেকে ছবি নিন।", null, true);
+        return;
+    }
+    addBanner();
+    clearNewMediaFormUI("banner", "new-banner-img-preview", "new-banner-img-file");
+}
+
+/* "সব প্রোডাক্টে ছাড় দিন" (৳) button */
+function applyFlatDiscountToAllProducts() {
+    applyFlatTkDiscountToAllProducts();
+}
+
+/* "লিংক সেভ করুন" button (Support tab) */
+function saveSocialLinks() {
+    const getVal = function (id) {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : "";
+    };
+
+    const soc = {
+        ...safeJsonParse("sw_social", {}),
+        supportWa: getVal("sup-wa"),
+        supportMessenger: getVal("sup-messenger"),
+        fb: getVal("soc-fb") || "https://facebook.com",
+        wa: getVal("soc-wa") || "https://wa.me/8801339885546",
+        messenger: getVal("soc-messenger") || "https://m.me"
+    };
+
+    safeLocalStorageSet("sw_social", soc);
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "সাপোর্ট ও সোশ্যাল মিডিয়া লিংক সেভ হয়েছে!");
+}
+
+/* "সেটিংস সেভ করুন" button (Settings tab) */
+function saveAdminSettings() {
+    const config = safeJsonParse("sw_config", {});
+    const getVal = function (id) {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : "";
+    };
+
+    const brandName = getVal("set-brand-name");
+    const logoUrl = getVal("set-logo-url");
+    const pass = getVal("set-admin-pass");
+    const phone = getVal("set-whatsapp-num").replace(/[^0-9]/g, "");
+    const insideRaw = getVal("set-inside-tk");
+    const outsideRaw = getVal("set-outside-tk");
+
+    const insideNum = insideRaw === "" ? 60 : Number(insideRaw);
+    const outsideNum = outsideRaw === "" ? 120 : Number(outsideRaw);
+    if (!Number.isFinite(insideNum) || insideNum < 0 || !Number.isFinite(outsideNum) || outsideNum < 0) {
+        showSuccessModal("ভুল সংখ্যা!", "ডেলিভারি চার্জ সঠিকভাবে দিন (যেমন: 60, 120)।", null, true);
+        return;
+    }
+
+    const rangeEl = document.getElementById("page-logo-size-range");
+    const logoHeight = rangeEl ? Number(rangeEl.value) : (Number(config.logoHeight) || 42);
+
+    const updatedConfig = {
+        ...config,
+        brandName: brandName || "Glazed by K-Beauty",
+        phone: phone || config.phone || "8801339885546",
+        insideTk: String(Math.round(insideNum)),
+        outsideTk: String(Math.round(outsideNum)),
+        logoUrl: logoUrl || config.logoUrl || "",
+        logoHeight: logoHeight,
+        password: pass || config.password || DEFAULT_ADMIN_PASS
+    };
+
+    safeLocalStorageSet("sw_config", updatedConfig);
+    loadAdminSettingsToUI();
+    updateCheckoutTotalSummary();
+    showSuccessModal("অভিনন্দন!", "সেটিংস সফলভাবে সেভ হয়েছে!");
+}
+
+/* "ডাটা ব্যাকআপ ডাউনলোড করুন (JSON)" button */
+function downloadDataBackup() {
+    const keys = [
+        "sw_products", "sw_categories", "sw_brands", "sw_banners", "sw_config",
+        "sw_social", "sw_brand_hero_cfg", "sw_orders", "sw_users", "sw_order_serial",
+        "sw_section_font_styles", "sw_site_lang"
+    ];
+    const backup = { exportedAt: new Date().toISOString() };
+    keys.forEach(function (k) {
+        const raw = localStorage.getItem(k);
+        if (raw === null) return;
+        try { backup[k] = JSON.parse(raw); } catch (e) { backup[k] = raw; }
+    });
+
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `glazed-backup-${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+
+    showSuccessModal("ব্যাকআপ তৈরি!", "ডাটা ব্যাকআপ ফাইল ডাউনলোড শুরু হয়েছে।");
+}
