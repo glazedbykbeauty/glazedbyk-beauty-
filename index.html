@@ -124,12 +124,7 @@
             </button>
 
             <div class="logo-area" onclick="showShopView()">
-                <img id="brand-logo"
-                     src="https://i.ibb.co/v6hM4nM/glazed-logo.png"
-                     alt="Glazed by K-Beauty"
-                     class="site-logo-img glazed-header-logo"
-                     data-fallback-logo="data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='64' viewBox='0 0 220 64'%3E%3Crect width='220' height='64' rx='10' fill='%23fff1f7'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23e83e8c' font-family='sans-serif' font-size='17' font-weight='700'%3EGlazed by K-Beauty%3C/text%3E%3C/svg%3E"
-                     onerror="this.onerror=null; this.src=this.getAttribute('data-fallback-logo');">
+                <img id="brand-logo" src="https://i.ibb.co/v6hM4nM/glazed-logo.png" alt="Glazed by K-Beauty" class="site-logo-img glazed-header-logo" onerror="this.src='https://via.placeholder.com/220x72/ffffff/e83e8c?text=Glazed+by+K-Beauty'">
             </div>
 
             <div class="header-actions glazed-header-actions">
@@ -145,7 +140,7 @@
         </div>
 
         <div class="search-bar glazed-search-bar">
-            <input type="text" id="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="প্রোডাক্ট, ব্র্যান্ড ও অফার খুঁজুন..." onkeyup="filterProducts()">
+            <input type="text" id="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search products, brands &amp; offers..." onkeyup="filterProducts()">
             <button type="button" onclick="filterProducts()" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
         </div>
     </header>
@@ -173,7 +168,7 @@
                             <span class="d-icon-box"><i class="fa-solid fa-bag-shopping"></i></span>
                             <span class="d-text-group">
                                 <strong>Products</strong>
-                                <small data-i18n="productsSub">সব বিউটি প্রোডাক্ট দেখুন</small>
+                                <small>Explore all beauty products</small>
                             </span>
                         </div>
                         <i class="fa-solid fa-chevron-right d-arrow"></i>
@@ -183,7 +178,7 @@
                             <span class="d-icon-box"><i class="fa-solid fa-layer-group"></i></span>
                             <span class="d-text-group">
                                 <strong>Categories</strong>
-                                <small data-i18n="categoriesSub">ক্যাটাগরি অনুযায়ী দেখুন</small>
+                                <small>Browse by category</small>
                             </span>
                         </div>
                         <i class="fa-solid fa-chevron-right d-arrow" id="cat-arrow-icon"></i>
@@ -193,7 +188,7 @@
                             <span class="d-icon-box"><i class="fa-solid fa-crown"></i></span>
                             <span class="d-text-group">
                                 <strong>Brands</strong>
-                                <small data-i18n="brandsSub">সেরা ব্র্যান্ডগুলো দেখুন</small>
+                                <small>Discover premium brands</small>
                             </span>
                         </div>
                         <i class="fa-solid fa-chevron-right d-arrow"></i>
@@ -203,7 +198,7 @@
                             <span class="d-icon-box"><i class="fa-regular fa-heart"></i></span>
                             <span class="d-text-group">
                                 <strong>Wishlist</strong>
-                                <small data-i18n="wishlistSub">আপনার পছন্দের প্রোডাক্ট</small>
+                                <small>Your favorite products</small>
                             </span>
                         </div>
                         <i class="fa-solid fa-chevron-right d-arrow"></i>
@@ -213,7 +208,7 @@
                             <span class="d-icon-box"><i class="fa-solid fa-headset"></i></span>
                             <span class="d-text-group">
                                 <strong>Contact Us</strong>
-                                <small data-i18n="contactSub">আমরা সাহায্যে প্রস্তুত</small>
+                                <small>We're here to help</small>
                             </span>
                         </div>
                         <i class="fa-solid fa-chevron-right d-arrow"></i>
@@ -222,7 +217,7 @@
 
                 <div class="drawer-terms-box">
                     <div class="terms-title" onclick="toggleTermsContent()">
-                        <span data-i18n="termsTitle">নিয়ম ও শর্তাবলি</span>
+                        <span>Terms &amp; Conditions</span>
                         <i class="fa-solid fa-chevron-down" id="terms-arrow"></i>
                     </div>
                     <div class="terms-content" id="terms-text-content">
@@ -1154,8 +1149,8 @@
 
         <section class="social-support-section" id="social-support-section">
             <div class="social-support-header">
-                <h3 data-i18n="helpTitle">সাহায্য প্রয়োজন? আমরা আছি আপনার পাশে</h3>
-                <p data-i18n="helpSub">প্রোডাক্ট বা অর্ডার সম্পর্কে কোনো প্রশ্ন থাকলে আমাদের সাথে যোগাযোগ করুন</p>
+                <h3 data-i18n="helpTitle">Need Help? We're Here for You</h3>
+                <p data-i18n="helpSub">Have questions about products or your order? Reach out to us</p>
             </div>
             <div class="social-cards-grid">
                 <div class="soc-card" onclick="openSupportLink('wa')">
@@ -1798,7 +1793,6 @@
                 } else if (key === "sw_config" && val && typeof val === "object") {
                     if (typeof loadAdminSettingsToUI === "function") loadAdminSettingsToUI();
                     if (typeof updateCheckoutTotalSummary === "function") updateCheckoutTotalSummary();
-                    if (typeof applySafeLogoGuard === "function") applySafeLogoGuard();
                 } else if (key === "sw_orders" && Array.isArray(val)) {
                     if (typeof refreshAccountCounters === "function") refreshAccountCounters();
                     if (typeof renderUserOrdersHistory === "function") renderUserOrdersHistory();
@@ -1900,20 +1894,14 @@
                 htmlLang: "bn",
                 topBar: "অরিজিনাল বিউটি প্রোডাক্ট | ক্যাশ অন ডেলিভারি সারা বাংলাদেশে",
                 menuBtn: "মেনু",
-                searchPlaceholder: "প্রোডাক্ট, ব্র্যান্ড ও অফার খুঁজুন...",
+                searchPlaceholder: "Search products, brands & offers...",
                 homeSub: "হোম পেজ",
-                productsSub: "সব বিউটি প্রোডাক্ট দেখুন",
-                categoriesSub: "ক্যাটাগরি অনুযায়ী দেখুন",
-                brandsSub: "সেরা ব্র্যান্ডগুলো দেখুন",
-                wishlistSub: "আপনার পছন্দের প্রোডাক্ট",
-                contactSub: "আমরা সাহায্যে প্রস্তুত",
-                termsTitle: "নিয়ম ও শর্তাবলি",
                 adminAuthTitle: "অ্যাডমিন অথরাইজেশন",
                 adminAuthDesc: "অ্যাডমিন প্যানেলে প্রবেশ করতে পাসওয়ার্ড দিন:",
                 adminEnterBtn: "প্রবেশ করুন",
                 allProductsTitle: "সব প্রোডাক্ট",
-                helpTitle: "সাহায্য প্রয়োজন? আমরা আছি আপনার পাশে",
-                helpSub: "প্রোডাক্ট বা অর্ডার সম্পর্কে কোনো প্রশ্ন থাকলে আমাদের সাথে যোগাযোগ করুন",
+                helpTitle: "Need Help? We're Here for You",
+                helpSub: "Have questions about products or your order? Reach out to us",
                 backBtn: "ফিরে যান",
                 prodDescTitle: "পণ্যের বিবরণ (Product Details)",
                 checkoutTitle: "ডেলিভারি অ্যাড্রেস ও অর্ডার",
@@ -1952,12 +1940,6 @@
                 menuBtn: "Menu",
                 searchPlaceholder: "Search products, brands & offers...",
                 homeSub: "Home page",
-                productsSub: "Explore all beauty products",
-                categoriesSub: "Browse by category",
-                brandsSub: "Discover premium brands",
-                wishlistSub: "Your favorite products",
-                contactSub: "We're here to help",
-                termsTitle: "Terms & Conditions",
                 adminAuthTitle: "Admin Authorization",
                 adminAuthDesc: "Enter password to access the admin panel:",
                 adminEnterBtn: "Enter",
@@ -1997,45 +1979,6 @@
                 langCardLabel: "Language"
             }
         };
-
-        const SAFE_LOGO_FALLBACK =
-            "data:image/svg+xml;charset=UTF-8," +
-            encodeURIComponent(
-                `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="64" viewBox="0 0 220 64">
-                    <rect width="220" height="64" rx="10" fill="#fff1f7"/>
-                    <text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#e83e8c" font-family="sans-serif" font-size="17" font-weight="700">Glazed by K-Beauty</text>
-                </svg>`
-            );
-
-        function applySafeLogoGuard() {
-            const logoImg = document.getElementById("brand-logo");
-            if (!logoImg) return;
-
-            let cfgLogo = "";
-            try {
-                const cfg = JSON.parse(localStorage.getItem("sw_config")) || {};
-                cfgLogo = String(cfg.logoUrl || "").trim();
-            } catch (_) {}
-
-            const currentSrc = String(logoImg.getAttribute("src") || "").trim();
-            if (!currentSrc || currentSrc.includes("via.placeholder.com")) {
-                logoImg.setAttribute("src", cfgLogo || "https://i.ibb.co/v6hM4nM/glazed-logo.png");
-            }
-
-            logoImg.onerror = function () {
-                if (this.getAttribute("data-tried-default") !== "1" && cfgLogo && this.src !== cfgLogo) {
-                    this.setAttribute("data-tried-default", "1");
-                    this.src = cfgLogo;
-                    return;
-                }
-                this.onerror = null;
-                this.src = SAFE_LOGO_FALLBACK;
-            };
-
-            if (logoImg.complete && logoImg.naturalWidth === 0) {
-                logoImg.src = SAFE_LOGO_FALLBACK;
-            }
-        }
 
         /* Only font-family changes (no color, size, weight, or style overrides) */
         const SECTION_FONT_STYLES_MAP = {
@@ -2428,17 +2371,6 @@
             if (chkBn) chkBn.style.display = lang === 'bn' ? 'inline-block' : 'none';
             if (chkEn) chkEn.style.display = lang === 'en' ? 'inline-block' : 'none';
             if (statusText) statusText.innerText = dict.currentLangValue;
-
-            try {
-                const cfg = JSON.parse(localStorage.getItem('sw_config')) || {};
-                if (cfg.lang !== lang) {
-                    cfg.lang = lang;
-                    localStorage.setItem('sw_config', JSON.stringify(cfg));
-                }
-            } catch (_) {}
-
-            if (typeof renderCategoriesUI === 'function') renderCategoriesUI();
-            if (typeof filterProducts === 'function') filterProducts();
         }
 
         function setSiteLanguage(langCode) {
@@ -2590,7 +2522,6 @@
         };
 
         document.addEventListener('DOMContentLoaded', () => {
-            applySafeLogoGuard();
             applySiteLanguageUI(getSiteLanguage());
             syncHeaderWishlistCount();
             syncAllSectionFontStyles();
@@ -2598,7 +2529,6 @@
             syncDistrictClearButtonVisibility();
             prefillCheckoutCustomerName();
             enrichAdminOrdersView();
-            setTimeout(applySafeLogoGuard, 400);
 
             const distInput = document.getElementById('district-search-input');
             const distSelect = document.getElementById('order-district');
