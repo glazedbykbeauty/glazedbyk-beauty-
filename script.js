@@ -387,63 +387,80 @@ function updateActivityCounterElements(onlineCount, totalCount) {
 }
 
 function renderAdminActivitySection() {
-    removeProductRatingUI();
-    const box = document.getElementById("admin-activity-list-box");
     const activityMap = safeJsonParse("sw_user_activity", {});
     const now = Date.now();
-
     const list = Object.values(activityMap || {})
         .filter(item => item && typeof item === "object")
         .sort((a, b) => Number(b.lastActiveAt || b.enteredAt || 0) - Number(a.lastActiveAt || a.enteredAt || 0));
 
-    let onlineCount = 0;
+    const active = [];
+    const history = [];
     list.forEach(act => {
         const lastTs = Number(act.lastActiveAt || act.enteredAt || 0);
         const isLive = Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
-        if (isLive) onlineCount++;
+        (isLive ? active : history).push(act);
     });
 
+    const onlineCount = active.length;
     updateActivityCounterElements(onlineCount, list.length);
 
-    if (!box) return;
+    const activeBox = document.getElementById("admin-activity-active-list");
+    const historyBox = document.getElementById("admin-activity-history-list");
+    const activeCount = document.getElementById("activity-active-count");
+    const latestDuration = document.getElementById("act-latest-duration");
+    const latestDevice = document.getElementById("act-device-summary");
+    if (activeCount) activeCount.textContent = `${formatTwoDigitCount(onlineCount)} Active`;
 
-    if (!list.length) {
-        box.innerHTML = `<div style="padding:14px; text-align:center; color:#64748b; font-size:0.82rem; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">এখনো কোনো Activity লগ পাওয়া যায়নি।</div>`;
-        return;
+    if (list.length) {
+        const newest = list[0];
+        const entered = Number(newest.enteredAt || now);
+        const duration = newest.isOnline && (now - Number(newest.lastActiveAt || entered)) <= ACTIVE_WINDOW_MS
+            ? Math.max(0, Math.round((now - entered) / 1000))
+            : Math.max(0, Number(newest.durationSec || 0));
+        if (latestDuration) latestDuration.textContent = formatDurationHuman(duration);
+        if (latestDevice) latestDevice.textContent = (newest.deviceName || "Unknown").split("·")[0].trim().slice(0, 13);
+    } else {
+        if (latestDuration) latestDuration.textContent = "—";
+        if (latestDevice) latestDevice.textContent = "—";
     }
 
-    box.innerHTML = "";
+    if (!activeBox || !historyBox) return;
 
-    list.slice(0, 40).forEach(act => {
+    const renderCard = (act, isLive) => {
         const enteredTs = Number(act.enteredAt || now);
         const lastTs = Number(act.lastActiveAt || enteredTs);
-        const isLive = Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
         const exitTs = isLive ? null : Number(act.exitedAt || lastTs);
-        const liveDurationSec = isLive
+        const durationSec = isLive
             ? Math.max(0, Math.round((now - enteredTs) / 1000))
             : Math.max(0, Number(act.durationSec || Math.round((lastTs - enteredTs) / 1000)));
         const deviceStr = act.deviceName || "Unknown Device";
         const visitorTitle = getVisitorDisplayLabel(act, deviceStr);
-
-        const statusBadge = isLive
-            ? `<span style="background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700;">● Online / Active</span>`
-            : `<span style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700;">○ Left / Offline</span>`;
-
-        box.innerHTML += `
-            <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:11px; margin-bottom:9px; box-sizing:border-box;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:5px;">
-                    <div style="font-size:0.86rem; font-weight:800; color:#0f172a;">${escapeHtmlAttr(visitorTitle)}</div>
-                    ${statusBadge}
+        const status = isLive
+            ? `<span class="activity-status is-online"><i class="fa-solid fa-circle"></i> ONLINE</span>`
+            : `<span class="activity-status is-offline"><i class="fa-regular fa-circle"></i> OFFLINE</span>`;
+        const ipValue = act.ipAddress ? escapeHtmlAttr(String(act.ipAddress)) : "Not configured";
+        return `
+            <article class="activity-visitor-card ${isLive ? 'is-active' : 'is-history'}">
+                <div class="activity-visitor-top">
+                    <div class="activity-visitor-title-wrap"><span class="activity-device-icon"><i class="fa-solid fa-mobile-screen-button"></i></span><div><h5>${escapeHtmlAttr(visitorTitle)}</h5><small>${isLive ? 'Current website session' : 'Previous visitor session'}</small></div></div>
+                    ${status}
                 </div>
-                <div style="font-size:0.74rem; color:#475569; line-height:1.55;">
-                    <div><b>ডিভাইস (Device):</b> <span style="font-weight:700; color:#0f172a;">${escapeHtmlAttr(deviceStr)}</span></div>
-                    <div><b>ঢুকেছে (Entered):</b> ${escapeHtmlAttr(formatReadableOrderDate(enteredTs))}</div>
-                    <div><b>${isLive ? "সর্বশেষ সক্রিয় (Last Seen):" : "বের হয়েছে / অফলাইন:"}</b> ${escapeHtmlAttr(formatReadableOrderDate(isLive ? lastTs : exitTs))}</div>
-                    <div><b>সাইটে ছিল (Duration):</b> <span style="font-weight:800; color:#be185d;">${escapeHtmlAttr(formatDurationHuman(liveDurationSec))}</span></div>
+                <div class="activity-visitor-details">
+                    <div><i class="fa-solid fa-mobile-screen-button"></i><span><b>Device:</b> ${escapeHtmlAttr(deviceStr)}</span></div>
+                    <div><i class="fa-solid fa-globe"></i><span><b>IP Address:</b> ${ipValue}</span></div>
+                    <div><i class="fa-solid fa-right-to-bracket"></i><span><b>Entered:</b> ${escapeHtmlAttr(formatReadableOrderDate(enteredTs))}</span></div>
+                    <div><i class="fa-solid ${isLive ? 'fa-wave-square' : 'fa-right-from-bracket'}"></i><span><b>${isLive ? 'Last Seen:' : 'Left:'}</b> ${escapeHtmlAttr(formatReadableOrderDate(isLive ? lastTs : exitTs))}</span></div>
                 </div>
-            </div>
-        `;
-    });
+                <div class="activity-duration-row"><span>Time Spent</span><strong>${escapeHtmlAttr(formatDurationHuman(durationSec))}</strong></div>
+            </article>`;
+    };
+
+    activeBox.innerHTML = active.length
+        ? active.slice(0, 40).map(act => renderCard(act, true)).join("")
+        : `<div class="activity-empty-state"><i class="fa-regular fa-eye-slash"></i><span>No visitors are online right now.</span></div>`;
+    historyBox.innerHTML = history.length
+        ? history.slice(0, 40).map(act => renderCard(act, false)).join("")
+        : `<div class="activity-empty-state"><i class="fa-regular fa-clock"></i><span>No previous sessions yet.</span></div>`;
 }
 
 function sanitizeForFirebase(val) {
