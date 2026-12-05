@@ -5983,3 +5983,405 @@ function downloadDataBackup() {
 
     showSuccessModal("ব্যাকআপ তৈরি!", "ডাটা ব্যাকআপ ফাইল ডাউনলোড শুরু হয়েছে।");
 }
+/* =====================================================================
+   admin-fixes-2.js
+   script.js er ekdom shesh e, ager admin-fixes.js code er NICHE paste korun.
+   (ager code muchben na. Eta er por add hobe.)
+   Ei code ta ja kore:
+   - Device er asol model name (Chrome e "Android Device" er bodole)
+   - Visitor er IP + shohor + ISP
+   - Account kora user er nam er pashe green "Registered User" badge
+   - Order e IP / device save, ar fake order er warning
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   1) Device name
+   --------------------------------------------------------------- */
+let __deviceHE = { model: "", platformVersion: "" };
+
+(function loadDeviceHighEntropy() {
+    try {
+        if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+            navigator.userAgentData.getHighEntropyValues(["model", "platformVersion"]).then(function (v) {
+                __deviceHE = {
+                    model: String((v && v.model) || "").trim(),
+                    platformVersion: String((v && v.platformVersion) || "").trim()
+                };
+                if (document.readyState === "complete" && typeof trackUserActivity === "function") {
+                    trackUserActivity(false);
+                }
+            }).catch(function () {});
+        }
+    } catch (e) {}
+})();
+
+function guessPhoneBrandFromModel(model) {
+    const m = String(model || "").trim();
+    if (!m) return "";
+    if (/^SM-/i.test(m)) return "Samsung";
+    if (/^CPH\d/i.test(m)) return "OPPO";
+    if (/^RMX\d/i.test(m)) return "realme";
+    if (/^V\d{4}/i.test(m)) return "vivo";
+    return "";
+}
+
+function getDeviceScreenInfo() {
+    try {
+        const w = Math.round(window.screen && window.screen.width ? window.screen.width : 0);
+        const h = Math.round(window.screen && window.screen.height ? window.screen.height : 0);
+        const dpr = window.devicePixelRatio ? Number(window.devicePixelRatio).toFixed(1).replace(/\.0$/, "") : "1";
+        return w && h ? `${w}x${h} @${dpr}x` : "";
+    } catch (e) {
+        return "";
+    }
+}
+
+/* script.js er detectUserDeviceName override */
+function detectUserDeviceName() {
+    const ua = String((navigator && navigator.userAgent) || "");
+    let platformName = "Unknown Device";
+
+    if (/android/i.test(ua)) {
+        const modelMatch = ua.match(/Android\s+[\d.]+;\s*([^;)]+)\s*(?:Build|\))/i);
+        const rawModel = modelMatch && modelMatch[1] ? modelMatch[1].replace(/\s*Build\/.*$/i, "").trim() : "";
+        const uaModel = rawModel && !/^(linux|k|wv)$/i.test(rawModel) ? rawModel : "";
+        const model = __deviceHE.model || uaModel;
+
+        const verMatch = ua.match(/Android\s+([\d.]+)/i);
+        const heVer = __deviceHE.platformVersion ? __deviceHE.platformVersion.split(".")[0] : "";
+        const androidVer = heVer || (verMatch ? verMatch[1].split(".")[0] : "");
+
+        if (model) {
+            const brand = guessPhoneBrandFromModel(model);
+            const alreadyHasBrand = brand && model.toLowerCase().indexOf(brand.toLowerCase()) === 0;
+            platformName = `${brand && !alreadyHasBrand ? brand + " " : ""}${model} (Android${androidVer ? " " + androidVer : ""})`;
+        } else {
+            platformName = `Android${androidVer ? " " + androidVer : ""} Device`;
+        }
+    } else if (/iphone/i.test(ua)) {
+        const iosMatch = ua.match(/OS\s+(\d+)[_.](\d+)/i);
+        platformName = iosMatch ? `iPhone (iOS ${iosMatch[1]}.${iosMatch[2]})` : "iPhone";
+    } else if (/ipad/i.test(ua)) {
+        platformName = "iPad";
+    } else if (/windows/i.test(ua)) {
+        platformName = "Windows PC";
+    } else if (/macintosh|mac os x/i.test(ua)) {
+        platformName = "Mac";
+    } else if (/linux/i.test(ua)) {
+        platformName = "Linux Device";
+    }
+
+    let browserName = "Browser";
+    if (/FBAN|FBAV|FB_IAB/i.test(ua)) browserName = "Facebook App";
+    else if (/Instagram/i.test(ua)) browserName = "Instagram App";
+    else if (/SamsungBrowser/i.test(ua)) browserName = "Samsung Browser";
+    else if (/edg\//i.test(ua)) browserName = "Edge";
+    else if (/opr\//i.test(ua) || /opera/i.test(ua)) browserName = "Opera";
+    else if (/chrome\//i.test(ua) && !/edg\//i.test(ua)) browserName = "Chrome";
+    else if (/firefox\//i.test(ua)) browserName = "Firefox";
+    else if (/safari\//i.test(ua) && !/chrome\//i.test(ua)) browserName = "Safari";
+
+    return `${platformName} · ${browserName}`;
+}
+
+/* ---------------------------------------------------------------
+   2) IP + location
+   --------------------------------------------------------------- */
+let __visitorGeo = { ip: "", city: "", country: "", org: "" };
+
+function loadVisitorGeoInfo() {
+    try {
+        const cached = JSON.parse(sessionStorage.getItem("sw_visitor_geo") || "null");
+        if (cached && cached.ip) {
+            __visitorGeo = cached;
+            return;
+        }
+    } catch (e) {}
+
+    const fetchJsonWithTimeout = function (url) {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
+        return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+            .then(function (r) { return r.json(); })
+            .finally(function () { clearTimeout(timer); });
+    };
+
+    fetchJsonWithTimeout("https://ipapi.co/json/")
+        .then(function (d) {
+            if (!d || !d.ip) throw new Error("no ip");
+            __visitorGeo = {
+                ip: String(d.ip),
+                city: String(d.city || ""),
+                country: String(d.country_name || ""),
+                org: String(d.org || "")
+            };
+        })
+        .catch(function () {
+            return fetchJsonWithTimeout("https://api.ipify.org?format=json").then(function (d) {
+                __visitorGeo = { ip: String((d && d.ip) || ""), city: "", country: "", org: "" };
+            });
+        })
+        .then(function () {
+            if (!__visitorGeo.ip) return;
+            try { sessionStorage.setItem("sw_visitor_geo", JSON.stringify(__visitorGeo)); } catch (e) {}
+            if (document.readyState === "complete" && typeof trackUserActivity === "function") {
+                trackUserActivity(false);
+            }
+        })
+        .catch(function () {});
+}
+loadVisitorGeoInfo();
+
+function getVisitorIpLocationText() {
+    return [__visitorGeo.city, __visitorGeo.country].filter(Boolean).join(", ");
+}
+
+/* ---------------------------------------------------------------
+   3) Activity tracking (script.js er function override)
+   --------------------------------------------------------------- */
+function trackUserActivity(isLeaving = false) {
+    const { sessionId, enteredAt } = getOrCreateCurrentSession();
+    const now = Date.now();
+    const durationSec = Math.max(0, Math.round((now - enteredAt) / 1000));
+    const isOnline = !isLeaving && !document.hidden;
+
+    const clientKey = getUniqueClientKey();
+    const phone = currentUser && currentUser.phone ? normalizeBdPhone(currentUser.phone) : "";
+    const deviceName = detectUserDeviceName();
+    const accountName = currentUser && currentUser.name ? String(currentUser.name).trim() : "";
+    const userName = accountName ? `${accountName} (${deviceName})` : deviceName;
+
+    const activityMap = safeJsonParse("sw_user_activity", {});
+    const prevEntry = activityMap[sessionId] || {};
+
+    const entry = {
+        sessionId,
+        clientKey,
+        phone: phone || prevEntry.phone || "",
+        userName: userName || prevEntry.userName || deviceName,
+        accountName: accountName,
+        isRegistered: Boolean(phone),
+        deviceName: deviceName || prevEntry.deviceName || "Unknown Device",
+        screenInfo: getDeviceScreenInfo() || prevEntry.screenInfo || "",
+        clientIp: __visitorGeo.ip || prevEntry.clientIp || "",
+        ipLocation: getVisitorIpLocationText() || prevEntry.ipLocation || "",
+        ipOrg: __visitorGeo.org || prevEntry.ipOrg || "",
+        isOnline,
+        enteredAt: prevEntry.enteredAt || enteredAt,
+        lastActiveAt: now,
+        exitedAt: isOnline ? null : now,
+        durationSec,
+        pagePath: (window.location && window.location.pathname) || "/"
+    };
+
+    activityMap[sessionId] = entry;
+    localStorage.setItem("sw_user_activity", JSON.stringify(activityMap));
+
+    if (firebaseInitialized && firebaseDb && !isApplyingRemoteSync) {
+        try {
+            bindFirebaseSessionDisconnect(sessionId, entry.enteredAt);
+            firebaseDb.ref(`store_sync/user_activity/${sessionId}`).set(sanitizeForFirebase(entry)).catch(() => {});
+        } catch (err) {}
+    }
+
+    renderAdminActivitySection();
+}
+
+/* script.js er renderAdminActivitySection override */
+function renderAdminActivitySection() {
+    removeProductRatingUI();
+    const box = document.getElementById("admin-activity-list-box");
+    const activityMap = safeJsonParse("sw_user_activity", {});
+    const now = Date.now();
+
+    const list = Object.values(activityMap || {})
+        .filter(item => item && typeof item === "object")
+        .sort((a, b) => Number(b.lastActiveAt || b.enteredAt || 0) - Number(a.lastActiveAt || a.enteredAt || 0));
+
+    let onlineCount = 0;
+    list.forEach(act => {
+        const lastTs = Number(act.lastActiveAt || act.enteredAt || 0);
+        const isLive = Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
+        if (isLive) onlineCount++;
+    });
+
+    updateActivityCounterElements(onlineCount, list.length);
+
+    if (!box) return;
+
+    if (!list.length) {
+        box.innerHTML = `<div style="padding:14px; text-align:center; color:#64748b; font-size:0.82rem; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">এখনো কোনো Activity লগ পাওয়া যায়নি।</div>`;
+        return;
+    }
+
+    let html = "";
+
+    list.slice(0, 40).forEach(act => {
+        const enteredTs = Number(act.enteredAt || now);
+        const lastTs = Number(act.lastActiveAt || enteredTs);
+        const isLive = Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
+        const exitTs = isLive ? null : Number(act.exitedAt || lastTs);
+        const liveDurationSec = isLive
+            ? Math.max(0, Math.round((now - enteredTs) / 1000))
+            : Math.max(0, Number(act.durationSec || Math.round((lastTs - enteredTs) / 1000)));
+
+        const deviceStr = act.deviceName || "Unknown Device";
+        const isReg = act.isRegistered !== undefined ? Boolean(act.isRegistered) : Boolean(act.phone);
+
+        let displayName = String(act.accountName || "").trim();
+        if (!displayName && isReg) {
+            displayName = String(act.userName || "").split(" (")[0].trim();
+        }
+        const titleText = isReg ? (displayName || "Registered User") : "Guest Visitor";
+
+        const regBadge = isReg
+            ? `<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:800;"><i class="fa-solid fa-user-check"></i> Registered User</span>`
+            : `<span style="background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700;"><i class="fa-regular fa-user"></i> Guest</span>`;
+
+        const statusBadge = isLive
+            ? `<span style="background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700; white-space:nowrap;">● Online / Active</span>`
+            : `<span style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700; white-space:nowrap;">○ Left / Offline</span>`;
+
+        const ipText = act.clientIp
+            ? `<span style="font-weight:800; color:#0f172a;">${escapeHtmlAttr(act.clientIp)}</span>${act.ipLocation ? ` · ${escapeHtmlAttr(act.ipLocation)}` : ""}${act.ipOrg ? ` · ${escapeHtmlAttr(act.ipOrg)}` : ""}`
+            : `<span style="color:#94a3b8;">N/A</span>`;
+
+        const phoneLine = (isReg && act.phone)
+            ? `<div><b>ফোন (Phone):</b> <span style="font-weight:700; color:#0f172a;">+88${escapeHtmlAttr(act.phone)}</span></div>`
+            : "";
+
+        const screenLine = act.screenInfo
+            ? ` <span style="color:#94a3b8;">(${escapeHtmlAttr(act.screenInfo)})</span>`
+            : "";
+
+        const borderColor = isReg ? "#86efac" : "#e2e8f0";
+        const leftBar = isReg ? "border-left:4px solid #22c55e;" : "";
+
+        html += `
+            <div style="background:#ffffff; border:1px solid ${borderColor}; ${leftBar} border-radius:12px; padding:11px; margin-bottom:9px; box-sizing:border-box;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:5px;">
+                    <div style="min-width:0;">
+                        <div style="font-size:0.88rem; font-weight:800; color:#0f172a; word-break:break-word;">${escapeHtmlAttr(titleText)}</div>
+                        <div style="margin-top:4px;">${regBadge}</div>
+                    </div>
+                    ${statusBadge}
+                </div>
+                <div style="font-size:0.74rem; color:#475569; line-height:1.6;">
+                    ${phoneLine}
+                    <div><b>ডিভাইস (Device):</b> <span style="font-weight:700; color:#0f172a;">${escapeHtmlAttr(deviceStr)}</span>${screenLine}</div>
+                    <div><b>IP:</b> ${ipText}</div>
+                    <div><b>ঢুকেছে (Entered):</b> ${escapeHtmlAttr(formatReadableOrderDate(enteredTs))}</div>
+                    <div><b>${isLive ? "সর্বশেষ সক্রিয় (Last Seen):" : "বের হয়েছে / অফলাইন:"}</b> ${escapeHtmlAttr(formatReadableOrderDate(isLive ? lastTs : exitTs))}</div>
+                    <div><b>সাইটে ছিল (Duration):</b> <span style="font-weight:800; color:#be185d;">${escapeHtmlAttr(formatDurationHuman(liveDurationSec))}</span></div>
+                </div>
+            </div>
+        `;
+    });
+
+    box.innerHTML = html;
+}
+
+/* ---------------------------------------------------------------
+   4) Order e IP / device save
+   --------------------------------------------------------------- */
+const __origFinalizeAppOrderFix2 = finalizeAppOrder;
+finalizeAppOrder = function () {
+    const before = safeJsonParse("sw_orders", []).length;
+    __origFinalizeAppOrderFix2();
+    try {
+        const orders = safeJsonParse("sw_orders", []);
+        if (orders.length > before && orders[0] && !orders[0].deviceName) {
+            orders[0].clientIp = __visitorGeo.ip || "";
+            orders[0].ipLocation = getVisitorIpLocationText();
+            orders[0].ipOrg = __visitorGeo.org || "";
+            orders[0].deviceName = detectUserDeviceName();
+            orders[0].screenInfo = getDeviceScreenInfo();
+            safeLocalStorageSet("sw_orders", orders);
+        }
+    } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   5) Admin order card e IP / device + fake order warning
+   --------------------------------------------------------------- */
+function enrichOrderCardsWithIp() {
+    const container = document.getElementById("admin-orders-container");
+    if (!container) return;
+    const orders = safeJsonParse("sw_orders", []);
+
+    container.querySelectorAll(".modern-order-card").forEach(card => {
+        if (card.querySelector(".admin-ip-meta")) return;
+        const idEl = card.querySelector(".order-card-id");
+        if (!idEl) return;
+        const idMatch = String(idEl.innerText || "").match(/#\s*(\d+)/);
+        if (!idMatch) return;
+        const ord = orders.find(o => String(o.id) === idMatch[1]);
+        if (!ord) return;
+
+        const ip = String(ord.clientIp || "");
+        const ck = String(ord.clientKey || "");
+        const ph = normalizeBdPhone(ord.phone);
+
+        const others = orders.filter(o => String(o.id) !== String(ord.id));
+        const sameIp = ip ? others.filter(o => String(o.clientIp || "") === ip) : [];
+        const sameDevice = ck ? others.filter(o => String(o.clientKey || "") === ck) : [];
+        const samePhone = ph ? others.filter(o => normalizeBdPhone(o.phone) === ph) : [];
+
+        const rejectedSame = others.filter(o =>
+            normalizeOrderStatus(o.status) === "Rejected" &&
+            ((ip && String(o.clientIp || "") === ip) || (ck && String(o.clientKey || "") === ck) || (ph && normalizeBdPhone(o.phone) === ph))
+        ).length;
+
+        const chip = function (bg, color, border, text) {
+            return `<span style="display:inline-block; background:${bg}; color:${color}; border:1px solid ${border}; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:800; margin:3px 4px 0 0;">${text}</span>`;
+        };
+
+        let warnHtml = "";
+        if (rejectedSame > 0) {
+            warnHtml += chip("#fef2f2", "#b91c1c", "#fecaca", `🚫 আগে ${rejectedSame}টি অর্ডার Reject করা হয়েছে (একই IP/ডিভাইস/ফোন)`);
+        }
+        if (sameIp.length > 0) {
+            warnHtml += chip("#fff7ed", "#c2410c", "#fed7aa", `⚠ একই IP থেকে আরও ${sameIp.length}টি অর্ডার`);
+        }
+        if (sameDevice.length > 0) {
+            warnHtml += chip("#fff7ed", "#c2410c", "#fed7aa", `⚠ একই ডিভাইস থেকে আরও ${sameDevice.length}টি অর্ডার`);
+        }
+        if (samePhone.length > 0) {
+            warnHtml += chip("#fefce8", "#a16207", "#fde68a", `⚠ একই ফোন নম্বরে আরও ${samePhone.length}টি অর্ডার`);
+        }
+
+        const ipText = ip
+            ? `<b style="color:#0f172a;">${escapeHtmlAttr(ip)}</b>${ord.ipLocation ? ` · ${escapeHtmlAttr(ord.ipLocation)}` : ""}${ord.ipOrg ? ` · ${escapeHtmlAttr(ord.ipOrg)}` : ""}`
+            : `<span style="color:#94a3b8;">N/A (পুরনো অর্ডার বা IP পাওয়া যায়নি)</span>`;
+
+        const deviceText = ord.deviceName
+            ? `<b style="color:#0f172a;">${escapeHtmlAttr(ord.deviceName)}</b>${ord.screenInfo ? ` <span style="color:#94a3b8;">(${escapeHtmlAttr(ord.screenInfo)})</span>` : ""}`
+            : `<span style="color:#94a3b8;">N/A</span>`;
+
+        const meta = document.createElement("div");
+        meta.className = "admin-ip-meta";
+        meta.style.cssText = "margin:8px 0; padding:8px 10px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:9px; font-size:0.76rem; color:#475569; line-height:1.55;";
+        meta.innerHTML = `
+            <div><b>IP:</b> ${ipText}</div>
+            <div><b>Device:</b> ${deviceText}</div>
+            ${warnHtml ? `<div style="margin-top:2px;">${warnHtml}</div>` : ""}
+        `;
+
+        const anchor = card.querySelector(".order-cust-block");
+        if (anchor && anchor.parentNode) {
+            anchor.parentNode.insertBefore(meta, anchor.nextSibling);
+        } else {
+            card.appendChild(meta);
+        }
+    });
+}
+
+(function watchOrdersForIp() {
+    const container = document.getElementById("admin-orders-container");
+    if (!container || typeof MutationObserver === "undefined") return;
+    let timer = null;
+    new MutationObserver(function () {
+        clearTimeout(timer);
+        timer = setTimeout(enrichOrderCardsWithIp, 60);
+    }).observe(container, { childList: true, subtree: true });
+})();
