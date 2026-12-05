@@ -432,53 +432,36 @@
                     <button class="dash-tab-btn" data-tab="tab-settings" onclick="switchDashTab(event, 'tab-settings')">সেটিংস</button>
                 </div>
 
-                <div id="tab-activity" class="dash-tab-content activity-dashboard">
-                    <section class="activity-hero">
-                        <div class="activity-hero-top">
-                            <div class="activity-brand-mark"><i class="fa-solid fa-border-all"></i></div>
-                            <div class="activity-brand-copy">
-                                <strong>ADMIN STUDIO</strong>
-                                <span>Glazed by K-Beauty</span>
+                <div id="tab-activity" class="dash-tab-content">
+                    <div class="prod-section-header-row">
+                        <h4 class="prod-main-heading">Live User Activity</h4>
+                        <span class="prod-new-pill" id="activity-live-count-pill">0 Online</span>
+                    </div>
+
+                    <div class="prod-top-stats-grid" style="margin-bottom:12px;">
+                        <div class="prod-stat-card stat-green">
+                            <div class="prod-stat-icon"><i class="fa-solid fa-circle-dot"></i></div>
+                            <div class="prod-stat-val" id="act-online-count">00</div>
+                            <div class="prod-stat-lbl">Currently On Site</div>
+                        </div>
+                        <div class="prod-stat-card stat-pink">
+                            <div class="prod-stat-icon"><i class="fa-solid fa-clock-rotate-left"></i></div>
+                            <div class="prod-stat-val" id="act-total-sessions">00</div>
+                            <div class="prod-stat-lbl">Tracked Visitors</div>
+                        </div>
+                    </div>
+
+                    <div class="prod-form-card" style="padding:12px;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                            <div class="prod-step-title" style="margin-bottom:0;">
+                                <i class="fa-solid fa-users-viewfinder"></i> Visitor Entry, Exit &amp; Time Spent
                             </div>
-                            <span class="activity-sync-pill"><i class="fa-solid fa-circle-check"></i> LIVE SYNC</span>
+                            <button type="button" id="clear-activity-log-btn" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5; padding:5px 10px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer;">
+                                <i class="fa-solid fa-trash-can"></i> Clear History
+                            </button>
                         </div>
-                        <h2>Activity Overview</h2>
-                        <p>Monitor your store visitors in real time.</p>
-                        <div class="activity-hero-tags"><span><i class="fa-solid fa-circle"></i> ONLINE</span><span>VISITOR ANALYTICS</span></div>
-                    </section>
-
-                    <section class="activity-analytics-wrap">
-                        <div class="activity-section-heading">
-                            <div><h3>Live Analytics</h3><p>Store traffic at a glance</p></div>
-                            <span class="activity-online-pill" id="activity-live-count-pill">0 Online</span>
-                        </div>
-                        <div class="activity-metric-grid">
-                            <article class="activity-metric-card metric-green"><i class="fa-solid fa-users"></i><strong id="act-online-count">00</strong><span>Currently On Site</span><small>Active visitors</small></article>
-                            <article class="activity-metric-card metric-pink"><i class="fa-solid fa-chart-line"></i><strong id="act-total-sessions">00</strong><span>Tracked Visitors</span><small>Visitor records</small></article>
-                            <article class="activity-metric-card metric-blue"><i class="fa-regular fa-clock"></i><strong id="act-latest-duration">—</strong><span>Latest Session</span><small>Time spent</small></article>
-                            <article class="activity-metric-card metric-amber"><i class="fa-solid fa-mobile-screen-button"></i><strong id="act-device-summary">—</strong><span>Latest Device</span><small>Device detected</small></article>
-                        </div>
-                    </section>
-
-                    <section class="activity-log-panel">
-                        <div class="activity-panel-heading">
-                            <div><h3><i class="fa-solid fa-users-viewfinder"></i> Visitor Activity</h3><p>Visitor entry, exit &amp; session history</p></div>
-                            <span class="activity-live-tag"><i class="fa-solid fa-circle"></i> LIVE</span>
-                        </div>
-                        <div class="activity-list-heading"><h4>Active Visitors</h4><span class="activity-online-pill" id="activity-active-count">00 Active</span></div>
-                        <div id="admin-activity-active-list" class="activity-visitor-list"></div>
-                        <div class="activity-list-heading previous-heading"><h4>Previous Sessions</h4><span class="activity-history-tag">HISTORY</span></div>
-                        <div id="admin-activity-history-list" class="activity-visitor-list"></div>
-                        <div class="activity-clear-row"><button type="button" id="clear-activity-log-btn"><i class="fa-solid fa-trash-can"></i> Clear History</button></div>
-                    </section>
-
-                    <section class="activity-insights-panel">
-                        <h3>Activity Insights</h3>
-                        <div><span>Live visitor monitoring</span><b>Enabled</b></div>
-                        <div><span>Entry &amp; Exit tracking</span><b>Enabled</b></div>
-                        <div><span>Session duration</span><b>Enabled</b></div>
-                    </section>
-                    <footer class="activity-dashboard-footer"><strong>Glazed by K-Beauty</strong><span>PREMIUM STORE MANAGEMENT SYSTEM</span></footer>
+                        <div id="admin-activity-list-box"></div>
+                    </div>
                 </div>
 
                 <div id="tab-language" class="dash-tab-content">
