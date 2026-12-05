@@ -6385,3 +6385,91 @@ function enrichOrderCardsWithIp() {
         timer = setTimeout(enrichOrderCardsWithIp, 60);
     }).observe(container, { childList: true, subtree: true });
 })();
+/* =====================================================================
+   admin-fixes-3.js
+   script.js er ekdom shesh e, admin-fixes-2.js code er NICHE paste korun.
+   Ager kono code muchben na.
+   Ei code IP khujar system ta aro mojbut kore:
+   - ek service kaj na korle porer service e try kore (5 ta service)
+   - shob fail hole 15 second por abar try kore (max 3 bar)
+   --------------------------------------------------------------------- */
+
+function loadVisitorGeoInfo() {
+    try {
+        const cached = JSON.parse(sessionStorage.getItem("sw_visitor_geo") || "null");
+        if (cached && cached.ip) {
+            __visitorGeo = cached;
+            return;
+        }
+    } catch (e) {}
+
+    const timeoutFetch = function (url) {
+        const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
+        return fetch(url, ctrl ? { signal: ctrl.signal, cache: "no-store" } : { cache: "no-store" })
+            .then(function (res) {
+                if (!res.ok) throw new Error("bad status");
+                return res;
+            })
+            .finally(function () { clearTimeout(timer); });
+    };
+
+    const sources = [
+        function () {
+            return timeoutFetch("https://ipapi.co/json/").then(function (r) { return r.json(); }).then(function (d) {
+                if (!d || !d.ip) throw new Error("no ip");
+                return { ip: String(d.ip), city: String(d.city || ""), country: String(d.country_name || ""), org: String(d.org || "") };
+            });
+        },
+        function () {
+            return timeoutFetch("https://ipwho.is/").then(function (r) { return r.json(); }).then(function (d) {
+                if (!d || !d.success || !d.ip) throw new Error("no ip");
+                return {
+                    ip: String(d.ip),
+                    city: String(d.city || ""),
+                    country: String(d.country || ""),
+                    org: String((d.connection && (d.connection.isp || d.connection.org)) || "")
+                };
+            });
+        },
+        function () {
+            return timeoutFetch("https://api.ipify.org?format=json").then(function (r) { return r.json(); }).then(function (d) {
+                if (!d || !d.ip) throw new Error("no ip");
+                return { ip: String(d.ip), city: "", country: "", org: "" };
+            });
+        },
+        function () {
+            return timeoutFetch("https://www.cloudflare.com/cdn-cgi/trace").then(function (r) { return r.text(); }).then(function (t) {
+                const m = String(t || "").match(/^ip=(.+)$/m);
+                if (!m) throw new Error("no ip");
+                return { ip: m[1].trim(), city: "", country: "", org: "" };
+            });
+        },
+        function () {
+            return timeoutFetch("https://icanhazip.com").then(function (r) { return r.text(); }).then(function (t) {
+                const ip = String(t || "").trim();
+                if (!ip || ip.length > 45) throw new Error("no ip");
+                return { ip: ip, city: "", country: "", org: "" };
+            });
+        }
+    ];
+
+    let idx = 0;
+    const tryNext = function () {
+        if (idx >= sources.length) {
+            window.__geoRetryCount = (window.__geoRetryCount || 0) + 1;
+            if (window.__geoRetryCount <= 3) {
+                setTimeout(loadVisitorGeoInfo, 15000);
+            }
+            return;
+        }
+        sources[idx++]().then(function (geo) {
+            __visitorGeo = geo;
+            try { sessionStorage.setItem("sw_visitor_geo", JSON.stringify(geo)); } catch (e) {}
+            if (document.readyState === "complete" && typeof trackUserActivity === "function") {
+                trackUserActivity(false);
+            }
+        }).catch(tryNext);
+    };
+    tryNext();
+}
