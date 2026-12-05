@@ -6473,3 +6473,110 @@ function loadVisitorGeoInfo() {
     };
     tryNext();
 }
+/* =====================================================================
+   admin-fixes-4.js
+   script.js er ekdom shesh e, admin-fixes-3.js code er NICHE paste korun.
+   Ager kono code muchben na.
+   Activity list ager moto lafay (upor-niche) na, tai list er sort thik kora hoyeche:
+   notun je ashe se sobar upore, tarpor jar entry shesh e, e bhabe stable thakbe.
+   ===================================================================== */
+
+/* renderAdminActivitySection: ekhon shudhu "kokhon dhukse" (Entered) onujayi shajano, tai upor-niche lafay na */
+function renderAdminActivitySection() {
+    removeProductRatingUI();
+    const box = document.getElementById("admin-activity-list-box");
+    const activityMap = safeJsonParse("sw_user_activity", {});
+    const now = Date.now();
+
+    const list = Object.values(activityMap || {})
+        .filter(item => item && typeof item === "object")
+        .sort((a, b) => {
+            const diff = Number(b.enteredAt || 0) - Number(a.enteredAt || 0);
+            if (diff !== 0) return diff;
+            return String(a.sessionId || "").localeCompare(String(b.sessionId || ""));
+        });
+
+    let onlineCount = 0;
+    list.forEach(act => {
+        const lastTs = Number(act.lastActiveAt || act.enteredAt || 0);
+        const isLive = Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
+        if (isLive) onlineCount++;
+    });
+
+    updateActivityCounterElements(onlineCount, list.length);
+
+    if (!box) return;
+
+    if (!list.length) {
+        box.innerHTML = `<div style="padding:14px; text-align:center; color:#64748b; font-size:0.82rem; background:#f8fafc; border-radius:10px; border:1px solid #e2e8f0;">এখনো কোনো Activity লগ পাওয়া যায়নি।</div>`;
+        return;
+    }
+
+    let html = "";
+
+    list.slice(0, 40).forEach(act => {
+        const enteredTs = Number(act.enteredAt || now);
+        const lastTs = Number(act.lastActiveAt || enteredTs);
+        const isLive = Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
+        const exitTs = isLive ? null : Number(act.exitedAt || lastTs);
+        const liveDurationSec = isLive
+            ? Math.max(0, Math.round((now - enteredTs) / 1000))
+            : Math.max(0, Number(act.durationSec || Math.round((lastTs - enteredTs) / 1000)));
+
+        const deviceStr = act.deviceName || "Unknown Device";
+        const isReg = act.isRegistered !== undefined ? Boolean(act.isRegistered) : Boolean(act.phone);
+
+        let displayName = String(act.accountName || "").trim();
+        if (!displayName && isReg) {
+            displayName = String(act.userName || "").split(" (")[0].trim();
+        }
+        const titleText = isReg ? (displayName || "Registered User") : "Guest Visitor";
+
+        const regBadge = isReg
+            ? `<span style="background:#dcfce7; color:#15803d; border:1px solid #86efac; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:800;"><i class="fa-solid fa-user-check"></i> Registered User</span>`
+            : `<span style="background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700;"><i class="fa-regular fa-user"></i> Guest</span>`;
+
+        const statusBadge = isLive
+            ? `<span style="background:#f0fdf4; color:#15803d; border:1px solid #bbf7d0; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700; white-space:nowrap;">● Online / Active</span>`
+            : `<span style="background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; border-radius:999px; padding:2px 9px; font-size:0.7rem; font-weight:700; white-space:nowrap;">○ Left / Offline</span>`;
+
+        const ipText = act.clientIp
+            ? `<span style="font-weight:800; color:#0f172a;">${escapeHtmlAttr(act.clientIp)}</span>${act.ipLocation ? ` · ${escapeHtmlAttr(act.ipLocation)}` : ""}${act.ipOrg ? ` · ${escapeHtmlAttr(act.ipOrg)}` : ""}`
+            : `<span style="color:#94a3b8;">N/A</span>`;
+
+        const phoneLine = (isReg && act.phone)
+            ? `<div><b>ফোন (Phone):</b> <span style="font-weight:700; color:#0f172a;">+88${escapeHtmlAttr(act.phone)}</span></div>`
+            : "";
+
+        const screenLine = act.screenInfo
+            ? ` <span style="color:#94a3b8;">(${escapeHtmlAttr(act.screenInfo)})</span>`
+            : "";
+
+        const borderColor = isReg ? "#86efac" : "#e2e8f0";
+        const leftBar = isReg ? "border-left:4px solid #22c55e;" : "";
+
+        html += `
+            <div style="background:#ffffff; border:1px solid ${borderColor}; ${leftBar} border-radius:12px; padding:11px; margin-bottom:9px; box-sizing:border-box;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:5px;">
+                    <div style="min-width:0;">
+                        <div style="font-size:0.88rem; font-weight:800; color:#0f172a; word-break:break-word;">${escapeHtmlAttr(titleText)}</div>
+                        <div style="margin-top:4px;">${regBadge}</div>
+                    </div>
+                    ${statusBadge}
+                </div>
+                <div style="font-size:0.74rem; color:#475569; line-height:1.6;">
+                    ${phoneLine}
+                    <div><b>ডিভাইস (Device):</b> <span style="font-weight:700; color:#0f172a;">${escapeHtmlAttr(deviceStr)}</span>${screenLine}</div>
+                    <div><b>IP:</b> ${ipText}</div>
+                    <div><b>ঢুকেছে (Entered):</b> ${escapeHtmlAttr(formatReadableOrderDate(enteredTs))}</div>
+                    <div><b>${isLive ? "সর্বশেষ সক্রিয় (Last Seen):" : "বের হয়েছে / অফলাইন:"}</b> ${escapeHtmlAttr(formatReadableOrderDate(isLive ? lastTs : exitTs))}</div>
+                    <div><b>সাইটে ছিল (Duration):</b> <span style="font-weight:800; color:#be185d;">${escapeHtmlAttr(formatDurationHuman(liveDurationSec))}</span></div>
+                </div>
+            </div>
+        `;
+    });
+
+    if (window.__lastActivityHtml === html && box.innerHTML) return;
+    window.__lastActivityHtml = html;
+    box.innerHTML = html;
+}
