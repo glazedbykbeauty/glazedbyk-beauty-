@@ -4285,8 +4285,9 @@ function renderAdminProductListSection() {
 
         pBox.innerHTML += `
             <div class="modern-admin-prod-card">
-                <div class="m-prod-top">
-                    <input type="text" id="prod-name-${p.id}" value="${escapeHtmlAttr(p.name)}" class="m-prod-name-input" title="নাম এডিট করুন">
+                <div class="m-prod-top" style="display:flex; align-items:center; gap:10px;">
+                    ${p.img ? `<img src="${escapeHtmlAttr(p.img)}" alt="${escapeHtmlAttr(p.name)}" loading="lazy" onerror="this.style.display='none'" style="width:68px; height:68px; min-width:68px; object-fit:contain; border:1px solid #f1f5f9; border-radius:12px; background:#fff; padding:3px; box-sizing:border-box;">` : ""}
+                    <input type="text" id="prod-name-${p.id}" value="${escapeHtmlAttr(p.name)}" class="m-prod-name-input" title="নাম এডিট করুন" style="flex:1; min-width:0;">
                     <span class="m-prod-status-pill ${stPillClass}">${stVal}</span>
                 </div>
 
