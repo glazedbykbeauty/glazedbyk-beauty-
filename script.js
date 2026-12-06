@@ -6580,3 +6580,987 @@ function renderAdminActivitySection() {
     window.__lastActivityHtml = html;
     box.innerHTML = html;
 }
+/* =====================================================================
+   admin-fixes-5.js  -  Activity section er notun design
+   script.js er ekdom shesh e, admin-fixes-4.js code er NICHE paste korun.
+   Ager kono code muchben na.
+   Ager "Visitor Entry, Exit & Time Spent" card er jaygay notun design hobe:
+   Visitor Activity > Active Visitors > Previous Sessions > Activity Insights.
+   Upore shudhu 2 ta card thakbe (Currently On Site, Tracked Visitors).
+   ===================================================================== */
+
+function ensureActivityV2Styles() {
+    if (document.getElementById("actv2-styles")) return;
+    const st = document.createElement("style");
+    st.id = "actv2-styles";
+    st.textContent = `
+        #actv2-shell { margin-top: 4px; }
+        .actv2-card { background:#ffffff; border:1px solid #f1e4ea; border-radius:18px; padding:14px; margin-bottom:12px; box-shadow:0 2px 8px rgba(15,23,42,0.04); box-sizing:border-box; }
+        .actv2-head { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
+        .actv2-title { font-size:1.08rem; font-weight:800; color:#0f172a; line-height:1.2; }
+        .actv2-sub { font-size:0.76rem; color:#64748b; margin-top:3px; }
+        .actv2-head-actions { display:flex; flex-direction:column; align-items:flex-end; gap:8px; flex-shrink:0; }
+        .actv2-live { background:#dcfce7; color:#15803d; border-radius:999px; padding:2px 11px; font-size:0.68rem; font-weight:800; letter-spacing:0.5px; }
+        .actv2-clear { background:#ffe4e6; color:#be123c; border:1px solid #fecdd3; border-radius:999px; padding:5px 12px; font-size:0.74rem; font-weight:800; cursor:pointer; }
+        .actv2-div { height:1px; background:#f1f5f9; margin:12px 0; }
+        .actv2-sec { display:flex; justify-content:space-between; align-items:center; margin:2px 0 10px; }
+        .actv2-sec b { font-size:0.98rem; color:#0f172a; }
+        .actv2-pill-green { background:#dcfce7; color:#15803d; border-radius:999px; padding:3px 10px; font-size:0.68rem; font-weight:800; letter-spacing:0.4px; white-space:nowrap; }
+        .actv2-pill-grey { background:#f1f5f9; color:#64748b; border-radius:999px; padding:3px 10px; font-size:0.68rem; font-weight:800; letter-spacing:0.4px; white-space:nowrap; }
+        .actv2-pill-red { background:#ffe4e6; color:#be123c; border-radius:999px; padding:3px 10px; font-size:0.68rem; font-weight:800; letter-spacing:0.4px; white-space:nowrap; }
+        .actv2-pill-amber { background:#fef3c7; color:#b45309; border-radius:999px; padding:3px 10px; font-size:0.68rem; font-weight:800; letter-spacing:0.4px; white-space:nowrap; }
+        .actv2-visitor { border-radius:16px; padding:14px; margin-bottom:10px; box-sizing:border-box; }
+        .actv2-active { background:#f0fdf4; border:1px solid #bbf7d0; }
+        .actv2-prev { background:#fff6f8; border:1px solid #fecdd3; }
+        .actv2-prev.actv2-reg { border-left:4px solid #22c55e; }
+        .actv2-v-top { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+        .actv2-v-kind { font-size:0.98rem; font-weight:800; color:#0f172a; }
+        .actv2-v-name { font-size:1.45rem; font-weight:800; color:#0f172a; margin:6px 0 6px; word-break:break-word; }
+        .actv2-chip { display:inline-block; border-radius:8px; padding:3px 9px; font-size:0.68rem; font-weight:800; letter-spacing:0.5px; }
+        .actv2-chip-green { background:#dcfce7; color:#15803d; border:1px solid #86efac; }
+        .actv2-chip-grey { background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0; }
+        .actv2-row-l { color:#64748b; font-size:0.84rem; margin:10px 0 4px; display:flex; align-items:center; gap:7px; }
+        .actv2-row-l i { color:#64748b; width:16px; text-align:center; }
+        .actv2-row-v { color:#0f172a; font-size:0.92rem; font-weight:600; word-break:break-word; }
+        .actv2-row-v small { color:#94a3b8; font-weight:500; }
+        .actv2-ipbox { background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; padding:12px; margin:12px 0; }
+        .actv2-ip-h { font-size:0.76rem; font-weight:800; color:#475569; letter-spacing:0.4px; display:flex; align-items:center; gap:7px; }
+        .actv2-ip-h i { color:#7c3aed; }
+        .actv2-ip-v { font-size:1.4rem; font-weight:800; color:#be185d; margin:4px 0 2px; word-break:break-all; }
+        .actv2-ip-v.actv2-na { color:#94a3b8; font-size:1.1rem; }
+        .actv2-ip-sub { font-size:0.74rem; color:#64748b; }
+        .actv2-kv { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; font-size:0.82rem; margin:8px 0; }
+        .actv2-kv span:first-child { color:#64748b; }
+        .actv2-kv span:last-child { color:#0f172a; text-align:right; }
+        .actv2-time { display:flex; justify-content:space-between; align-items:center; margin-top:2px; }
+        .actv2-time span:first-child { color:#64748b; font-size:0.86rem; }
+        .actv2-dur { color:#be185d; font-size:1.4rem; font-weight:800; }
+        .actv2-prev .actv2-dur { font-size:1.05rem; }
+        .actv2-line { font-size:0.82rem; color:#64748b; margin:7px 0; word-break:break-word; }
+        .actv2-line b { color:#475569; font-weight:600; }
+        .actv2-empty { padding:14px; text-align:center; color:#64748b; font-size:0.82rem; background:#f8fafc; border-radius:12px; border:1px dashed #e2e8f0; margin-bottom:10px; }
+        .actv2-more { display:block; margin:6px auto 0; background:transparent; border:none; color:#be185d; font-weight:700; font-size:0.86rem; cursor:pointer; padding:6px 10px; }
+        .actv2-ins-row { display:flex; justify-content:space-between; align-items:center; padding:9px 0; font-size:0.88rem; color:#475569; }
+        .actv2-foot { text-align:center; padding:10px 0 4px; }
+        .actv2-foot-brand { font-size:1.25rem; font-weight:800; color:#be185d; }
+        .actv2-foot-sub { font-size:0.7rem; color:#94a3b8; letter-spacing:0.6px; margin-top:3px; }
+    `;
+    document.head.appendChild(st);
+}
+
+function ensureActivityV2Shell() {
+    const tab = document.getElementById("tab-activity");
+    if (!tab) return false;
+    if (document.getElementById("actv2-shell")) return true;
+
+    ensureActivityV2Styles();
+
+    /* upore shudhu 2 ta card: icon thik kora */
+    const firstIcon = tab.querySelector(".prod-stat-card.stat-green .prod-stat-icon i");
+    if (firstIcon) firstIcon.className = "fa-solid fa-user-group";
+
+    const shell = document.createElement("div");
+    shell.id = "actv2-shell";
+    shell.innerHTML = `
+        <div class="actv2-card">
+            <div class="actv2-head">
+                <div>
+                    <div class="actv2-title">Visitor Activity</div>
+                    <div class="actv2-sub">Visitor entry, exit &amp; session history</div>
+                </div>
+                <div class="actv2-head-actions">
+                    <span class="actv2-live">LIVE</span>
+                    <button type="button" class="actv2-clear" id="actv2-clear-btn"><i class="fa-solid fa-trash-can"></i> Clear History</button>
+                </div>
+            </div>
+            <div class="actv2-div"></div>
+
+            <div class="actv2-sec"><b>Active Visitors</b><span class="actv2-pill-green" id="actv2-active-pill">00 ACTIVE</span></div>
+            <div id="actv2-active-list"></div>
+
+            <div class="actv2-sec" style="margin-top:16px;"><b>Previous Sessions</b><span class="actv2-pill-grey">HISTORY</span></div>
+            <div id="admin-activity-list-box"></div>
+            <button type="button" class="actv2-more" id="actv2-more-btn" style="display:none;"><i class="fa-solid fa-clock-rotate-left"></i> More Visitor History</button>
+        </div>
+
+        <div class="actv2-card">
+            <div class="actv2-title" style="margin-bottom:6px;">Activity Insights</div>
+            <div class="actv2-ins-row"><span>Live Visitor Monitoring</span><span class="actv2-pill-green">Enabled</span></div>
+            <div class="actv2-ins-row"><span>Entry &amp; Exit Tracking</span><span class="actv2-pill-green">Enabled</span></div>
+            <div class="actv2-ins-row"><span>Session Duration</span><span class="actv2-pill-green">Enabled</span></div>
+            <div class="actv2-ins-row"><span>Device Detection</span><span class="actv2-pill-green">Enabled</span></div>
+            <div class="actv2-ins-row"><span>IP Address Tracking</span><span class="actv2-pill-green" id="actv2-ip-status">Enabled</span></div>
+        </div>
+
+        <div class="actv2-foot">
+            <div class="actv2-foot-brand" id="actv2-brand">Glazed by K-Beauty</div>
+            <div class="actv2-foot-sub">PREMIUM STORE MANAGEMENT SYSTEM</div>
+        </div>
+    `;
+
+    const oldList = document.getElementById("admin-activity-list-box");
+    const oldCard = oldList ? oldList.closest(".prod-form-card") : null;
+    if (oldCard) {
+        oldCard.replaceWith(shell);
+    } else {
+        tab.appendChild(shell);
+    }
+
+    const moreBtn = document.getElementById("actv2-more-btn");
+    if (moreBtn) {
+        moreBtn.addEventListener("click", function () {
+            const total = Number(moreBtn.getAttribute("data-total") || 0);
+            const limit = Number(window.__actv2PrevLimit || 3);
+            window.__actv2PrevLimit = limit >= total ? 3 : limit + 5;
+            window.__actv2PrevKey = "";
+            renderAdminActivitySection();
+        });
+    }
+    return true;
+}
+
+function formatEntryExitRange(enterTs, exitTs) {
+    const a = String(formatReadableOrderDate(enterTs));
+    const b = String(formatReadableOrderDate(exitTs));
+    const aParts = a.split(" · ");
+    const bParts = b.split(" · ");
+    if (aParts.length === 2 && bParts.length === 2 && aParts[0] === bParts[0]) {
+        return `${a} → ${bParts[1]}`;
+    }
+    return `${a} → ${b}`;
+}
+
+function getActivityLocationText(act) {
+    const parts = String(act.ipLocation || "").split(",").map(s => s.trim()).filter(Boolean);
+    const city = parts[0] || "";
+    const country = parts[1] || "";
+    return [country, city, act.ipOrg || ""].filter(Boolean).join(" · ");
+}
+
+function buildActiveVisitorCard(act, now, durMap) {
+    const enteredTs = Number(act.enteredAt || now);
+    const lastTs = Number(act.lastActiveAt || enteredTs);
+    const isReg = act.isRegistered !== undefined ? Boolean(act.isRegistered) : Boolean(act.phone);
+    let displayName = String(act.accountName || "").trim();
+    if (!displayName && isReg) displayName = String(act.userName || "").split(" (")[0].trim();
+
+    const sid = String(act.sessionId || "");
+    durMap[sid] = formatDurationHuman(Math.max(0, Math.round((now - enteredTs) / 1000)));
+
+    const locText = getActivityLocationText(act);
+    const ipHtml = act.clientIp
+        ? `<div class="actv2-ip-v">${escapeHtmlAttr(act.clientIp)}</div><div class="actv2-ip-sub">${escapeHtmlAttr(locText || "Location unavailable")}</div>`
+        : `<div class="actv2-ip-v actv2-na">N/A</div><div class="actv2-ip-sub">IP পাওয়া যায়নি</div>`;
+
+    const screenHtml = act.screenInfo ? ` <small>(${escapeHtmlAttr(act.screenInfo)})</small>` : "";
+
+    return `
+        <div class="actv2-visitor actv2-active">
+            <div class="actv2-v-top">
+                <div class="actv2-v-kind">${isReg ? "Registered User" : "Guest Visitor"}</div>
+                <span class="actv2-pill-green">● ONLINE</span>
+            </div>
+            ${isReg ? `<div class="actv2-v-name">${escapeHtmlAttr(displayName || "Customer")}</div>` : `<div style="height:6px;"></div>`}
+            <span class="actv2-chip ${isReg ? "actv2-chip-green" : "actv2-chip-grey"}">${isReg ? "USER ACCOUNT" : "GUEST"}</span>
+            <div class="actv2-div"></div>
+            ${isReg && act.phone ? `<div class="actv2-row-l"><i class="fa-solid fa-phone"></i> Phone Number</div><div class="actv2-row-v">+88${escapeHtmlAttr(act.phone)}</div>` : ""}
+            <div class="actv2-row-l"><i class="fa-solid fa-mobile-screen-button"></i> Device Information</div>
+            <div class="actv2-row-v">${escapeHtmlAttr(act.deviceName || "Unknown Device")}${screenHtml}</div>
+            <div class="actv2-ipbox">
+                <div class="actv2-ip-h"><i class="fa-solid fa-globe"></i> IP ADDRESS</div>
+                ${ipHtml}
+            </div>
+            <div class="actv2-kv"><span>Entered</span><span>${escapeHtmlAttr(formatReadableOrderDate(enteredTs))}</span></div>
+            <div class="actv2-kv"><span>Last Seen</span><span>${escapeHtmlAttr(formatReadableOrderDate(lastTs))}</span></div>
+            <div class="actv2-div"></div>
+            <div class="actv2-time"><span>Time Spent</span><span class="actv2-dur" data-sid="${escapeHtmlAttr(sid)}">${escapeHtmlAttr(durMap[sid])}</span></div>
+        </div>
+    `;
+}
+
+function buildPreviousVisitorCard(act) {
+    const enteredTs = Number(act.enteredAt || 0);
+    const lastTs = Number(act.lastActiveAt || enteredTs);
+    const exitTs = Number(act.exitedAt || lastTs);
+    const isReg = act.isRegistered !== undefined ? Boolean(act.isRegistered) : Boolean(act.phone);
+    let displayName = String(act.accountName || "").trim();
+    if (!displayName && isReg) displayName = String(act.userName || "").split(" (")[0].trim();
+
+    const durSec = Math.max(0, Number(act.durationSec || Math.round((lastTs - enteredTs) / 1000)));
+    const locText = getActivityLocationText(act);
+    const ipText = act.clientIp
+        ? `${escapeHtmlAttr(act.clientIp)}${locText ? ` · ${escapeHtmlAttr(locText)}` : ""}`
+        : "N/A";
+
+    return `
+        <div class="actv2-visitor actv2-prev ${isReg ? "actv2-reg" : ""}">
+            <div class="actv2-v-top">
+                <div class="actv2-v-kind">${escapeHtmlAttr(isReg ? (displayName || "Registered User") : "Guest Visitor")}</div>
+                <span class="actv2-pill-red">OFFLINE</span>
+            </div>
+            <div style="margin-top:6px;"><span class="actv2-chip ${isReg ? "actv2-chip-green" : "actv2-chip-grey"}">${isReg ? "USER ACCOUNT" : "GUEST"}</span></div>
+            ${isReg && act.phone ? `<div class="actv2-line"><b>Phone:</b> +88${escapeHtmlAttr(act.phone)}</div>` : ""}
+            <div class="actv2-line"><b>Device:</b> ${escapeHtmlAttr(act.deviceName || "Unknown Device")}${act.screenInfo ? ` <small style="color:#94a3b8;">(${escapeHtmlAttr(act.screenInfo)})</small>` : ""}</div>
+            <div class="actv2-line"><b>IP Address:</b> ${ipText}</div>
+            <div class="actv2-line"><b>Entry &amp; Exit:</b> ${escapeHtmlAttr(formatEntryExitRange(enteredTs, exitTs))}</div>
+            <div class="actv2-time" style="margin-top:8px;"><span>Duration</span><span class="actv2-dur">${escapeHtmlAttr(formatDurationHuman(durSec))}</span></div>
+        </div>
+    `;
+}
+
+/* script.js / ager patch er renderAdminActivitySection override */
+function renderAdminActivitySection() {
+    removeProductRatingUI();
+
+    const activityMap = safeJsonParse("sw_user_activity", {});
+    const now = Date.now();
+
+    const all = Object.values(activityMap || {})
+        .filter(item => item && typeof item === "object")
+        .sort((a, b) => {
+            const diff = Number(b.enteredAt || 0) - Number(a.enteredAt || 0);
+            if (diff !== 0) return diff;
+            return String(a.sessionId || "").localeCompare(String(b.sessionId || ""));
+        });
+
+    const isLive = function (act) {
+        const lastTs = Number(act.lastActiveAt || act.enteredAt || 0);
+        return Boolean(act.isOnline) && (now - lastTs) <= ACTIVE_WINDOW_MS;
+    };
+
+    const active = all.filter(isLive);
+    const previousAll = all.filter(act => !isLive(act)).slice(0, 100);
+
+    if (!ensureActivityV2Shell()) {
+        updateActivityCounterElements(active.length, all.length);
+        return;
+    }
+    updateActivityCounterElements(active.length, all.length);
+
+    const brandEl = document.getElementById("actv2-brand");
+    if (brandEl) {
+        const cfg = safeJsonParse("sw_config", {});
+        brandEl.innerText = cfg.brandName || "Glazed by K-Beauty";
+    }
+
+    const activePill = document.getElementById("actv2-active-pill");
+    if (activePill) activePill.innerText = `${formatTwoDigitCount(active.length)} ACTIVE`;
+
+    const ipStatus = document.getElementById("actv2-ip-status");
+    if (ipStatus) {
+        const anyIp = all.some(a => a.clientIp);
+        ipStatus.innerText = anyIp || !all.length ? "Enabled" : "Waiting";
+        ipStatus.className = anyIp || !all.length ? "actv2-pill-green" : "actv2-pill-amber";
+    }
+
+    /* Active visitors */
+    const activeBox = document.getElementById("actv2-active-list");
+    if (activeBox) {
+        if (!active.length) {
+            const emptyHtml = `<div class="actv2-empty">এই মুহূর্তে কোনো visitor সাইটে নেই।</div>`;
+            if (activeBox.innerHTML !== emptyHtml) activeBox.innerHTML = emptyHtml;
+            window.__actv2ActiveKey = "";
+        } else {
+            const durMap = {};
+            const activeHtml = active.map(act => buildActiveVisitorCard(act, now, durMap)).join("");
+            const key = activeHtml.replace(/(<span class="actv2-dur"[^>]*>)[^<]*(<\/span>)/g, "$1$2");
+            if (window.__actv2ActiveKey === key && activeBox.innerHTML) {
+                activeBox.querySelectorAll(".actv2-dur").forEach(function (el) {
+                    const t = durMap[el.getAttribute("data-sid")];
+                    if (t) el.textContent = t;
+                });
+            } else {
+                activeBox.innerHTML = activeHtml;
+                window.__actv2ActiveKey = key;
+            }
+        }
+    }
+
+    /* Previous sessions */
+    const prevBox = document.getElementById("admin-activity-list-box");
+    const moreBtn = document.getElementById("actv2-more-btn");
+    const limit = Number(window.__actv2PrevLimit || 3);
+    if (prevBox) {
+        const shown = previousAll.slice(0, limit);
+        const prevHtml = shown.length
+            ? shown.map(buildPreviousVisitorCard).join("")
+            : `<div class="actv2-empty">এখনো কোনো পুরনো session নেই।</div>`;
+        if (window.__actv2PrevKey !== prevHtml) {
+            prevBox.innerHTML = prevHtml;
+            window.__actv2PrevKey = prevHtml;
+        }
+    }
+    if (moreBtn) {
+        moreBtn.setAttribute("data-total", String(previousAll.length));
+        if (previousAll.length <= 3) {
+            moreBtn.style.display = "none";
+        } else {
+            moreBtn.style.display = "block";
+            moreBtn.innerHTML = limit >= previousAll.length
+                ? `<i class="fa-solid fa-chevron-up"></i> Show Less`
+                : `<i class="fa-solid fa-clock-rotate-left"></i> More Visitor History`;
+        }
+    }
+}
+/* =====================================================================
+   admin-fixes-6.js  -  Language change (English / Bangla) thik kora
+   script.js er ekdom shesh e, admin-fixes-5.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ei patch ja kore (product er kono kichu bodlay na):
+   - Category er nam (Bangla <-> English)
+   - Login / Signup page
+   - My Account (Profile, Orders, Address, Wishlist, Payment, Password, Support)
+   - Orders history + order details
+   - Home page er "Need Help?" support section
+   - Login / Signup / Account er popup message
+   - Admin panel > Language te "Category Name Translation" box: nijer moto
+     kore category er English / Bangla nam deya jabe
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Ekhon kon language
+   --------------------------------------------------------------- */
+function getLangCode() {
+    try {
+        return String(localStorage.getItem("sw_site_lang") || "bn").toLowerCase() === "en" ? "en" : "bn";
+    } catch (e) {
+        return "bn";
+    }
+}
+
+/* script.js er isEnglishSiteActive override (sob jaygay ekhon ekta source theke porbe) */
+function isEnglishSiteActive() {
+    return getLangCode() === "en";
+}
+
+/* ---------------------------------------------------------------
+   1) Category name translation
+   --------------------------------------------------------------- */
+const CATEGORY_PAIRS = [
+    ["সব", "All"],
+    ["সাবান", "Soap"],
+    ["ফেসওয়াশ", "Face Wash"],
+    ["সিরাম", "Serum"],
+    ["ময়েশ্চারাইজার", "Moisturizer"],
+    ["ক্লিনজার", "Cleanser"],
+    ["টোনার", "Toner"],
+    ["সানস্ক্রিন", "Sunscreen"],
+    ["সানব্লক", "Sunblock"],
+    ["ফ্ল্যাশ সেল", "Flash Sale"],
+    ["কম্বো অফার", "Combo Offer"],
+    ["কম্বো", "Combo"],
+    ["উইন্টার অফার", "Winter Offer"],
+    ["অফার", "Offer"],
+    ["ডিসকাউন্ট", "Discount"],
+    ["সেল", "Sale"],
+    ["নতুন প্রোডাক্ট", "New Arrivals"],
+    ["লিপ কেয়ার", "Lip Care"],
+    ["লিপ বাম", "Lip Balm"],
+    ["লিপ টিন্ট", "Lip Tint"],
+    ["লিপস্টিক", "Lipstick"],
+    ["বডি লোশন", "Body Lotion"],
+    ["বডি ওয়াশ", "Body Wash"],
+    ["বডি কেয়ার", "Body Care"],
+    ["ফেস মাস্ক", "Face Mask"],
+    ["শিট মাস্ক", "Sheet Mask"],
+    ["ক্লে মাস্ক", "Clay Mask"],
+    ["ফেস প্যাক", "Face Pack"],
+    ["ক্রিম", "Cream"],
+    ["ফেস ক্রিম", "Face Cream"],
+    ["আই ক্রিম", "Eye Cream"],
+    ["ডে ক্রিম", "Day Cream"],
+    ["নাইট ক্রিম", "Night Cream"],
+    ["হ্যান্ড ক্রিম", "Hand Cream"],
+    ["লোশন", "Lotion"],
+    ["জেল", "Gel"],
+    ["ফেস জেল", "Face Gel"],
+    ["স্ক্রাব", "Scrub"],
+    ["এক্সফোলিয়েটর", "Exfoliator"],
+    ["এসেন্স", "Essence"],
+    ["অ্যাম্পুল", "Ampoule"],
+    ["ফেস মিস্ট", "Face Mist"],
+    ["ফেস অয়েল", "Face Oil"],
+    ["ফেসিয়াল ক্লিনজার", "Facial Cleanser"],
+    ["ফেস কেয়ার", "Face Care"],
+    ["আই কেয়ার", "Eye Care"],
+    ["শ্যাম্পু", "Shampoo"],
+    ["কন্ডিশনার", "Conditioner"],
+    ["হেয়ার কেয়ার", "Hair Care"],
+    ["হেয়ার অয়েল", "Hair Oil"],
+    ["হেয়ার মাস্ক", "Hair Mask"],
+    ["মেকআপ", "Makeup"],
+    ["ফাউন্ডেশন", "Foundation"],
+    ["কনসিলার", "Concealer"],
+    ["কাজল", "Kajal"],
+    ["মাসকারা", "Mascara"],
+    ["আইলাইনার", "Eyeliner"],
+    ["নেইল পলিশ", "Nail Polish"],
+    ["পারফিউম", "Perfume"],
+    ["ডিওডোরেন্ট", "Deodorant"],
+    ["বডি স্প্রে", "Body Spray"],
+    ["স্কিনকেয়ার", "Skincare"],
+    ["স্কিন কেয়ার", "Skin Care"],
+    ["কোরিয়ান স্কিনকেয়ার", "Korean Skincare"],
+    ["বিউটি", "Beauty"],
+    ["গিফট সেট", "Gift Set"],
+    ["অ্যাকনে কেয়ার", "Acne Care"],
+    ["ব্রাইটেনিং", "Brightening"],
+    ["অ্যান্টি এজিং", "Anti Aging"],
+    ["ডার্ক স্পট", "Dark Spot"],
+    ["ফুট কেয়ার", "Foot Care"],
+    ["ওরাল কেয়ার", "Oral Care"],
+    ["টুথপেস্ট", "Toothpaste"],
+    ["বেবি কেয়ার", "Baby Care"],
+    ["শেভিং", "Shaving"]
+];
+
+function normCat(s) {
+    return String(s || "").normalize("NFC").toLowerCase().replace(/[\s\-_.&]+/g, "");
+}
+
+const CAT_BN2EN = {};
+const CAT_EN2BN = {};
+CATEGORY_PAIRS.forEach(function (pair) {
+    CAT_BN2EN[normCat(pair[0])] = pair[1];
+    CAT_EN2BN[normCat(pair[1])] = pair[0];
+});
+
+function getCatTranslationsMap() {
+    const arr = safeJsonParse("sw_cat_translations", []);
+    const map = {};
+    if (Array.isArray(arr)) {
+        arr.forEach(function (it) {
+            if (it && it.name) {
+                map[String(it.name)] = { en: String(it.en || "").trim(), bn: String(it.bn || "").trim() };
+            }
+        });
+    }
+    return map;
+}
+
+/* dictionary theke (custom chara) translation ber kora */
+function dictCategoryLookup(raw, lang) {
+    const n = normCat(raw);
+    if (lang === "en") return CAT_BN2EN[n] || "";
+    return CAT_EN2BN[n] || "";
+}
+
+/* script.js er getDisplayCategoryName override */
+function getDisplayCategoryName(rawCatName) {
+    const clean = String(rawCatName || "").trim();
+    if (!clean) return "";
+    const lang = getLangCode();
+
+    const custom = getCatTranslationsMap()[clean];
+    if (custom && custom[lang]) return custom[lang];
+
+    const fromDict = dictCategoryLookup(clean, lang);
+    if (fromDict) return fromDict;
+
+    const hasBangla = /[\u0980-\u09FF]/.test(clean);
+    if (lang === "en" && !hasBangla) {
+        return clean.charAt(0).toUpperCase() + clean.slice(1);
+    }
+    return clean;
+}
+
+/* ---------------------------------------------------------------
+   2) UI text dictionary  [English, Bangla]
+   --------------------------------------------------------------- */
+const LANG_PAIRS = [
+    /* Login / Signup */
+    ["Mobile Number *", "মোবাইল নম্বর *"],
+    ["Password *", "পাসওয়ার্ড *"],
+    ["Your Name *", "আপনার নাম *"],
+    ["Create Password *", "পাসওয়ার্ড তৈরি করুন *"],
+    ["Enter your full name", "সম্পূর্ণ নাম লিখুন"],
+    ["At least 6 characters", "কমপক্ষে ৬ অক্ষর"],
+
+    /* My Account */
+    ["Welcome!", "স্বাগতম!"],
+    ["Manage your orders & profile", "আপনার অর্ডার ও প্রোফাইল পরিচালনা করুন"],
+    ["Verified", "ভেরিফাইড"],
+    ["My Account", "আমার অ্যাকাউন্ট"],
+    ["My Profile", "আমার প্রোফাইল"],
+    ["View & edit profile", "প্রোফাইল দেখুন ও এডিট করুন"],
+    ["My Orders", "আমার অর্ডার"],
+    ["All your orders", "আপনার সব অর্ডার"],
+    ["My Address", "আমার ঠিকানা"],
+    ["Saved address", "সংরক্ষিত ঠিকানা"],
+    ["Wishlist", "উইশলিস্ট"],
+    ["Favorite products", "পছন্দের প্রোডাক্ট"],
+    ["Payment History", "পেমেন্ট হিস্টোরি"],
+    ["Transactions", "লেনদেন"],
+    ["Change Password", "পাসওয়ার্ড পরিবর্তন"],
+    ["Update password", "পাসওয়ার্ড আপডেট করুন"],
+    ["Help & Support", "সাহায্য ও সাপোর্ট"],
+    ["Customer care", "কাস্টমার কেয়ার"],
+    ["Logout", "লগআউট"],
+    ["Sign out", "সাইন আউট"],
+    ["Back", "ফিরে যান"],
+
+    /* Profile / Address / Password forms */
+    ["Full Name", "পূর্ণ নাম"],
+    ["Mobile Number", "মোবাইল নম্বর"],
+    ["Save Update", "আপডেট সেভ করুন"],
+    ["District *", "জেলা *"],
+    ["Thana *", "থানা *"],
+    ["Full Address *", "সম্পূর্ণ ঠিকানা *"],
+    ["e.g. Dhaka / Mymensingh", "যেমন: Dhaka / Mymensingh"],
+    ["Enter your thana", "আপনার থানা লিখুন"],
+    ["House, road, area name...", "বাড়ি, রোড, এলাকার নাম লিখুন..."],
+    ["Save Address", "ঠিকানা সেভ করুন"],
+    ["Change Address", "ঠিকানা পরিবর্তন করুন"],
+    ["Save Changes", "পরিবর্তন সেভ করুন"],
+    ["Current Password *", "বর্তমান পাসওয়ার্ড *"],
+    ["New Password *", "নতুন পাসওয়ার্ড *"],
+    ["Enter current password", "বর্তমান পাসওয়ার্ড দিন"],
+    ["New password (at least 6 characters)", "কমপক্ষে ৬ অক্ষরের নতুন পাসওয়ার্ড"],
+    ["Update Password", "পাসওয়ার্ড পরিবর্তন করুন"],
+
+    /* Orders history */
+    ["Pending", "পেন্ডিং"],
+    ["Approved", "অ্যাপ্রুভড"],
+    ["Delivered", "ডেলিভারড"],
+    ["Rejected", "রিজেক্টেড"],
+    ["Pending Orders", "পেন্ডিং অর্ডার"],
+    ["Approved Orders", "অ্যাপ্রুভড অর্ডার"],
+    ["Delivered Orders", "ডেলিভারড অর্ডার"],
+    ["Rejected Orders", "রিজেক্টেড অর্ডার"],
+    ["Order History", "অর্ডার হিস্ট্রি"],
+    ["ORDER NUMBER", "অর্ডার নম্বর"],
+    ["Total Amount", "মোট টাকা"],
+    ["Details →", "বিস্তারিত →"],
+    ["Your order is pending review.", "আপনার অর্ডারটি রিভিউয়ের অপেক্ষায় আছে।"],
+    ["Your order has been approved.", "আপনার অর্ডারটি অ্যাপ্রুভ করা হয়েছে।"],
+    ["Your order has been delivered.", "আপনার অর্ডারটি ডেলিভারি হয়েছে।"],
+    ["Rejection Reason", "রিজেক্টের কারণ"],
+    ["You have no orders.", "আপনার কোনো অর্ডার নেই।"],
+    ["No payment records found.", "কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।"],
+    ["Your wishlist is empty.", "আপনার উইশলিস্টে কোনো প্রোডাক্ট নেই।"],
+    ["Add", "যোগ করুন"],
+
+    /* Order details popup */
+    ["ORDER INFORMATION", "অর্ডারের তথ্য"],
+    ["Delivery & Customer Details", "ডেলিভারি ও গ্রাহকের তথ্য"],
+    ["Name:", "নাম:"],
+    ["Phone:", "ফোন:"],
+    ["District & Thana:", "জেলা ও থানা:"],
+    ["Full Address:", "সম্পূর্ণ ঠিকানা:"],
+    ["Payment / Area:", "পেমেন্ট / এলাকা:"],
+    ["Subtotal", "সাবটোটাল"],
+    ["Delivery Charge", "ডেলিভারি চার্জ"],
+    ["Close Details", "বন্ধ করুন"],
+    ["No product details available.", "প্রোডাক্টের বিস্তারিত তথ্য নেই।"],
+
+    /* Support */
+    ["Chat on WhatsApp", "হোয়াটসঅ্যাপে চ্যাট করুন"],
+    ["Message on Messenger", "মেসেঞ্জারে মেসেজ করুন"],
+    ["Need Help? We're Here for You", "সাহায্য লাগবে? আমরা আছি আপনার পাশে"],
+    ["Have questions about products or your order? Reach out to us", "প্রোডাক্ট বা অর্ডার নিয়ে কোনো প্রশ্ন আছে? আমাদের জানান"],
+    ["WhatsApp Support", "হোয়াটসঅ্যাপ সাপোর্ট"],
+    ["Chat with us", "আমাদের সাথে চ্যাট করুন"],
+    ["Messenger Support", "মেসেঞ্জার সাপোর্ট"],
+    ["Message on Facebook", "ফেসবুকে মেসেজ করুন"],
+    ["Facebook Page", "ফেসবুক পেজ"],
+    ["Follow for updates", "আপডেট পেতে ফলো করুন"],
+
+    /* All Categories page */
+    ["All Categories", "ক্যাটাগরি"],
+    ["Explore Categories", "সব ক্যাটাগরি"],
+    ["Select a category to explore products", "প্রোডাক্ট দেখতে একটি ক্যাটাগরি বেছে নিন"],
+    ["Search categories...", "ক্যাটাগরি খুঁজুন..."],
+    ["EXPLORE COLLECTIONS", "কালেকশন দেখুন"],
+    ["Collection", "কালেকশন"],
+    ["Explore", "দেখুন"],
+    ["PREMIUM SKINCARE & BEAUTY COLLECTION", "প্রিমিয়াম স্কিনকেয়ার ও বিউটি কালেকশন"],
+    ["© All Rights Reserved", "© সর্বস্বত্ব সংরক্ষিত"],
+    ["No categories found.", "কোনো ক্যাটাগরি পাওয়া যায়নি।"],
+
+    /* Popup messages (login / signup / account) */
+    ["Error!", "ত্রুটি!"],
+    ["Error", "ত্রুটি"],
+    ["Warning!", "সতর্কতা!"],
+    ["Congratulations!", "অভিনন্দন!"],
+    ["Success!", "সফল!"],
+    ["Saved successfully!", "সফলভাবে সেভ হয়েছে!"],
+    ["Banned!", "ব্যানড!"],
+    ["Incomplete information!", "তথ্য অসম্পূর্ণ!"],
+    ["Invalid mobile number!", "ভুল মোবাইল নম্বর!"],
+    ["Wrong password!", "ভুল পাসওয়ার্ড!"],
+    ["Weak password!", "দুর্বল পাসওয়ার্ড!"],
+    ["Logout", "লগআউট"],
+    ["OK", "ঠিক আছে"],
+    ["Enter your mobile number and password!", "মোবাইল নম্বর ও পাসওয়ার্ড দিন!"],
+    ["Please enter a valid 11-digit mobile number (01XXXXXXXXX).", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01XXXXXXXXX)।"],
+    ["Wrong mobile number or password!", "ভুল মোবাইল নম্বর বা পাসওয়ার্ড!"],
+    ["Your account has been banned!", "আপনার অ্যাকাউন্টটি ব্যান করা হয়েছে!"],
+    ["Logged in successfully!", "সফলভাবে লগইন হয়েছে!"],
+    ["Please enter a correct name, number and a password of at least 6 characters!", "সঠিক নাম, নম্বর এবং কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন!"],
+    ["An 11-digit mobile number is required to open an account (01XXXXXXXXX).", "অ্যাকাউন্ট খুলতে অবশ্যই ১১ ডিজিটের মোবাইল নম্বর দিতে হবে (01XXXXXXXXX)।"],
+    ["An account has already been opened with this mobile number!", "এই মোবাইল নম্বর দিয়ে ইতিমধ্যে অ্যাকাউন্ট খোলা হয়েছে!"],
+    ["Your new account has been created successfully!", "নতুন অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!"],
+    ["You have been logged out successfully! You can log in again or create a new account.", "সফলভাবে লগআউট করা হয়েছে! আবার লগইন বা নতুন অ্যাকাউন্ট করতে পারবেন।"],
+    ["Please enter your district, thana, full address and mobile number before saving the address.", "অ্যাড্রেস সেভ করার আগে জেলা, থানা, সম্পূর্ণ ঠিকানা ও মোবাইল নম্বর দিন।"],
+    ["Please enter a valid 11-digit mobile number (01XXXXXXXXX)", "সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন (01XXXXXXXXX)"],
+    ["Your delivery address has been saved! It will now be filled in automatically on every order.", "আপনার ডেলিভারি অ্যাড্রেস সেভ হয়েছে! এখন যেকোনো অর্ডারে অটোমেটিক এই ঠিকানা বসে যাবে।"],
+    ["Name cannot be empty!", "নাম খালি রাখা যাবে না!"],
+    ["Account details have been updated!", "অ্যাকাউন্ট ডিটেইলস আপডেট করা হয়েছে!"],
+    ["Please enter both your current and new password.", "বর্তমান এবং নতুন পাসওয়ার্ড উভয়ই দিন।"],
+    ["Your current password is not correct.", "আপনার বর্তমান পাসওয়ার্ড সঠিক নয়।"],
+    ["The new password must be at least 6 characters.", "নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।"],
+    ["Your password has been changed successfully!", "আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!"],
+    ["Account banned!", "অ্যাকাউন্ট ব্যান করা হয়েছে!"],
+    ["The admin has banned your account. You can no longer use the site with this account.", "অ্যাডমিন আপনার অ্যাকাউন্টটি ব্যান করেছেন। আপনি এখন এই অ্যাকাউন্ট দিয়ে সাইট ব্যবহার করতে পারবেন না।"]
+];
+
+/* "Logout" / "Saved successfully!" ইত্যাদি একাধিকবার আছে — duplicate key ঠিক রাখতে শেষেরটাই নেয় */
+const LANG_EN2BN = {};
+const LANG_BN2EN = {};
+LANG_PAIRS.forEach(function (pair) {
+    const en = pair[0];
+    const bn = pair[1].normalize("NFC");
+    LANG_EN2BN[en] = pair[1];
+    if (LANG_BN2EN[bn] === undefined) LANG_BN2EN[bn] = en;
+});
+
+/* Dynamic (number / name / date moto) text er pattern */
+const LANG_PATTERNS = [
+    {
+        en: /^(\d+) Total Orders?$/, bn: /^মোট (\d+)টি অর্ডার$/,
+        toBn: function (m) { return `মোট ${m[1]}টি অর্ডার`; },
+        toEn: function (m) { return `${m[1]} Total ${m[1] === "1" ? "Order" : "Orders"}`; }
+    },
+    {
+        en: /^(\d+) orders placed$/, bn: /^(\d+)টি অর্ডার করা হয়েছে$/,
+        toBn: function (m) { return `${m[1]}টি অর্ডার করা হয়েছে`; },
+        toEn: function (m) { return `${m[1]} orders placed`; }
+    },
+    {
+        en: /^(\d+) favorite products$/, bn: /^(\d+)টি পছন্দের প্রোডাক্ট$/,
+        toBn: function (m) { return `${m[1]}টি পছন্দের প্রোডাক্ট`; },
+        toEn: function (m) { return `${m[1]} favorite products`; }
+    },
+    {
+        en: /^Quantity: (\d+)× · (.*)$/, bn: /^পরিমাণ: (\d+)× · (.*)$/,
+        toBn: function (m) { return `পরিমাণ: ${m[1]}× · ${m[2]}`; },
+        toEn: function (m) { return `Quantity: ${m[1]}× · ${m[2]}`; }
+    },
+    {
+        en: /^Welcome, (.+)!$/, bn: /^স্বাগতম, (.+)!$/,
+        toBn: function (m) { return `স্বাগতম, ${m[1]}!`; },
+        toEn: function (m) { return `Welcome, ${m[1]}!`; }
+    },
+    {
+        en: /^(\d+) (?:Category|Categories)$/, bn: /^(\d+)টি ক্যাটাগরি$/,
+        toBn: function (m) { return `${m[1]}টি ক্যাটাগরি`; },
+        toEn: function (m) { return `${m[1]} ${m[1] === "1" ? "Category" : "Categories"}`; }
+    },
+    {
+        en: /^Ordered Products \((\d+)\)$/, bn: /^অর্ডারকৃত প্রোডাক্ট \((\d+)\)$/,
+        toBn: function (m) { return `অর্ডারকৃত প্রোডাক্ট (${m[1]})`; },
+        toEn: function (m) { return `Ordered Products (${m[1]})`; }
+    },
+    {
+        en: /^Order #(\d+)$/, bn: /^অর্ডার #(\d+)$/,
+        toBn: function (m) { return `অর্ডার #${m[1]}`; },
+        toEn: function (m) { return `Order #${m[1]}`; }
+    },
+    {
+        /* Payment history: "06/12/2026, 03:03:21 · Cash on Delivery" */
+        en: /^(.+) · (Paid \(Cash on Delivery\)|Cancelled|Cash on Delivery)$/,
+        bn: /^(.+) · (পেইড \(ক্যাশ অন ডেলিভারি\)|বাতিল|ক্যাশ অন ডেলিভারি)$/,
+        toBn: function (m) {
+            const map = { "Paid (Cash on Delivery)": "পেইড (ক্যাশ অন ডেলিভারি)", "Cancelled": "বাতিল", "Cash on Delivery": "ক্যাশ অন ডেলিভারি" };
+            return `${m[1]} · ${map[m[2]] || m[2]}`;
+        },
+        toEn: function (m) {
+            const map = { "পেইড (ক্যাশ অন ডেলিভারি)": "Paid (Cash on Delivery)", "বাতিল": "Cancelled", "ক্যাশ অন ডেলিভারি": "Cash on Delivery" };
+            return `${m[1]} · ${map[m[2]] || m[2]}`;
+        }
+    },
+    {
+        /* Order details: "Cash on Delivery · ঢাকার ভেতরে (Inside Dhaka)" */
+        en: /^Cash on Delivery · (.+)$/,
+        bn: /^(?:ক্যাশ অন ডেলিভারি|Cash on Delivery) · (ঢাকার.*)$/,
+        toBn: function (m) {
+            let area = m[1];
+            area = area.replace(/^ঢাকার ভেতরে.*$/, "ঢাকার ভেতরে").replace(/^ঢাকার বাইরে.*$/, "ঢাকার বাইরে")
+                .replace(/^Inside Dhaka$/, "ঢাকার ভেতরে").replace(/^Outside Dhaka$/, "ঢাকার বাইরে");
+            return `ক্যাশ অন ডেলিভারি · ${area}`;
+        },
+        toEn: function (m) {
+            let area = m[1];
+            area = area.replace(/^ঢাকার ভেতরে.*$/, "Inside Dhaka").replace(/^ঢাকার বাইরে.*$/, "Outside Dhaka");
+            return `Cash on Delivery · ${area}`;
+        }
+    }
+];
+
+function translateLangString(str, lang) {
+    const s = String(str).normalize("NFC");
+    if (lang === "bn") {
+        if (LANG_EN2BN[s] !== undefined) return LANG_EN2BN[s];
+    } else {
+        if (LANG_BN2EN[s] !== undefined) return LANG_BN2EN[s];
+    }
+    for (let i = 0; i < LANG_PATTERNS.length; i++) {
+        const p = LANG_PATTERNS[i];
+        const m = s.match(lang === "bn" ? p.en : p.bn);
+        if (m) return lang === "bn" ? p.toBn(m) : p.toEn(m);
+    }
+    return str;
+}
+
+/* ---------------------------------------------------------------
+   3) Page er kon kon jaygay text translate hobe
+   (product er kono jaygay na)
+   --------------------------------------------------------------- */
+const LANG_SCOPE_SELECTORS = ["#categories-view", "#account-view", "#social-support-section", "#user-order-details-modal"];
+
+function translateScopeNow(root, lang) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    nodes.forEach(function (node) {
+        const parent = node.parentElement;
+        if (!parent) return;
+        const tag = parent.tagName;
+        if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "OPTION") return;
+
+        const raw = node.nodeValue;
+        const trimmed = raw.replace(/\s+/g, " ").trim();
+        if (!trimmed) return;
+
+        const out = translateLangString(trimmed, lang);
+        if (out !== trimmed) {
+            const lead = (raw.match(/^\s*/) || [""])[0];
+            const tail = (raw.match(/\s*$/) || [""])[0];
+            node.nodeValue = lead + out + tail;
+        }
+    });
+
+    root.querySelectorAll("[placeholder], [title]").forEach(function (el) {
+        ["placeholder", "title"].forEach(function (attr) {
+            const val = el.getAttribute(attr);
+            if (!val) return;
+            const out = translateLangString(val.trim(), lang);
+            if (out !== val.trim()) el.setAttribute(attr, out);
+        });
+    });
+}
+
+function translateAllScopes() {
+    const lang = getLangCode();
+    LANG_SCOPE_SELECTORS.forEach(function (sel) {
+        translateScopeNow(document.querySelector(sel), lang);
+    });
+}
+
+let __langTrTimer = null;
+function scheduleLangTranslate() {
+    clearTimeout(__langTrTimer);
+    __langTrTimer = setTimeout(translateAllScopes, 40);
+}
+
+function ensureLangObservers() {
+    LANG_SCOPE_SELECTORS.forEach(function (sel) {
+        const el = document.querySelector(sel);
+        if (el && !el.__langObserved) {
+            el.__langObserved = true;
+            new MutationObserver(scheduleLangTranslate).observe(el, { childList: true, subtree: true, characterData: true });
+            scheduleLangTranslate();
+        }
+    });
+}
+
+/* Popup (success / error modal) er message translate.
+   Message er translation na thakle title o purano (Bangla) thakbe, jate mix na hoy */
+const __origShowSuccessModalLang = showSuccessModal;
+showSuccessModal = function (title, message, callback = null, isError = false) {
+    const lang = getLangCode();
+    const t0 = String(title || "");
+    const m0 = String(message || "");
+    const t1 = translateLangString(t0, lang);
+    const m1 = translateLangString(m0, lang);
+    const useTranslated = (m1 !== m0) || (!m0 && t1 !== t0);
+    __origShowSuccessModalLang(useTranslated ? t1 : t0, useTranslated ? m1 : m0, callback, isError);
+    const btn = document.querySelector("#custom-success-modal .success-modal-btn");
+    if (btn) btn.innerText = (lang === "en" && useTranslated) ? "OK" : "ঠিক আছে";
+};
+
+/* ---------------------------------------------------------------
+   4) Language change holei sob refresh
+   --------------------------------------------------------------- */
+function refreshLanguageDependentUI() {
+    try { renderCategoriesUI(); } catch (e) {}
+    try { filterProducts(); } catch (e) {}
+    try { refreshAccountCounters(); } catch (e) {}
+    try { renderUserOrdersHistory(); } catch (e) {}
+    try { renderUserPaymentHistory(); } catch (e) {}
+    try { renderWishlistGrid(); } catch (e) {}
+    try { if (typeof renderCategoryTranslationEditor === "function") renderCategoryTranslationEditor(true); } catch (e) {}
+    ensureLangObservers();
+    scheduleLangTranslate();
+}
+
+/* ---------------------------------------------------------------
+   5) Admin > Language > Category Name Translation box
+   --------------------------------------------------------------- */
+function renderCategoryTranslationEditor(force) {
+    const tab = document.getElementById("tab-language");
+    if (!tab) return;
+
+    const names = (Array.isArray(categories) ? categories : [])
+        .map(function (c) { return c && c.name; })
+        .filter(function (n) { return n && n !== "সব"; });
+
+    const sig = JSON.stringify([names, safeJsonParse("sw_cat_translations", [])]);
+    const existing = document.getElementById("cat-translation-editor");
+    if (!force && existing && window.__catTrSig === sig) return;
+    if (!force && existing && isAdminTypingNow()) return;
+
+    const custom = getCatTranslationsMap();
+    const rows = names.map(function (raw) {
+        const c = custom[raw] || { en: "", bn: "" };
+        const enVal = c.en || dictCategoryLookup(raw, "en");
+        const bnVal = c.bn || dictCategoryLookup(raw, "bn");
+        return `
+            <div style="padding:10px 0; border-top:1px dashed #e2e8f0;">
+                <div style="font-size:0.84rem; font-weight:800; color:#0f172a; margin-bottom:6px;">${escapeHtmlAttr(raw)}</div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                    <input type="text" class="plain-input cat-tr-en" data-name="${escapeHtmlAttr(raw)}" value="${escapeHtmlAttr(enVal)}" placeholder="English nam" style="padding:8px 10px; font-size:0.82rem;">
+                    <input type="text" class="plain-input cat-tr-bn" data-name="${escapeHtmlAttr(raw)}" value="${escapeHtmlAttr(bnVal)}" placeholder="বাংলা নাম" style="padding:8px 10px; font-size:0.82rem;">
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    const html = `
+        <div class="prod-step-title"><i class="fa-solid fa-tags"></i> Category Name Translation</div>
+        <div style="font-size:0.78rem; color:#64748b; margin-bottom:6px; line-height:1.5;">
+            Site er language bodlale category er nam ei nam e dekhabe. Khali rakhle automatic dictionary theke nibe,
+            na pele mul nam e thakbe.
+        </div>
+        ${rows || `<div style="font-size:0.8rem; color:#64748b; padding:10px 0;">কোনো ক্যাটাগরি নেই।</div>`}
+        <button type="button" class="acc-submit-btn" style="margin-top:10px;" onclick="saveCategoryTranslations()">
+            <i class="fa-solid fa-floppy-disk"></i> Save Translations
+        </button>
+    `;
+
+    if (existing) {
+        existing.innerHTML = html;
+    } else {
+        const card = document.createElement("div");
+        card.id = "cat-translation-editor";
+        card.className = "prod-form-card";
+        card.style.marginTop = "12px";
+        card.innerHTML = html;
+        tab.appendChild(card);
+    }
+    window.__catTrSig = sig;
+}
+
+function saveCategoryTranslations() {
+    const enInputs = document.querySelectorAll("#cat-translation-editor .cat-tr-en");
+    const map = {};
+    enInputs.forEach(function (inp) {
+        const name = inp.getAttribute("data-name");
+        map[name] = { name: name, en: inp.value.trim(), bn: "" };
+    });
+    document.querySelectorAll("#cat-translation-editor .cat-tr-bn").forEach(function (inp) {
+        const name = inp.getAttribute("data-name");
+        if (!map[name]) map[name] = { name: name, en: "", bn: "" };
+        map[name].bn = inp.value.trim();
+    });
+    const arr = Object.keys(map).map(function (k) { return map[k]; });
+
+    try { localStorage.setItem("sw_cat_translations", JSON.stringify(arr)); } catch (e) {}
+    if (firebaseInitialized && firebaseDb && arr.length) {
+        try {
+            firebaseDb.ref("store_sync/sw_cat_translations").set(sanitizeForFirebase(arr)).catch(function () {});
+        } catch (e) {}
+    }
+
+    window.__catTrSig = "";
+    refreshLanguageDependentUI();
+    showSuccessModal("সফলভাবে সেভ হয়েছে!", "ক্যাটাগরির নাম অনুবাদ সেভ হয়েছে!");
+}
+
+function attachCatTranslationListener() {
+    if (!firebaseInitialized || !firebaseDb) {
+        setTimeout(attachCatTranslationListener, 600);
+        return;
+    }
+    if (window.__catTrListenerAttached) return;
+    window.__catTrListenerAttached = true;
+
+    firebaseDb.ref("store_sync/sw_cat_translations").on("value", function (snap) {
+        const val = snap.val();
+        if (val === null || val === undefined) return;
+        const arr = (Array.isArray(val) ? val : Object.values(val)).filter(Boolean);
+        try {
+            if (typeof __nativeProtoSetItem === "function") {
+                __nativeProtoSetItem.call(window.localStorage, "sw_cat_translations", JSON.stringify(arr));
+            } else {
+                localStorage.setItem("sw_cat_translations", JSON.stringify(arr));
+            }
+        } catch (e) {}
+        window.__catTrSig = "";
+        try { renderCategoriesUI(); } catch (e) {}
+        try { filterProducts(); } catch (e) {}
+        try { renderCategoryTranslationEditor(false); } catch (e) {}
+    });
+}
+
+/* Admin dashboard render hole editor o thik thakbe */
+const __origRenderAdminDashboardData6 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData6();
+    try { renderCategoryTranslationEditor(false); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   6) Page load er por index.html er function gulo wrap kora
+   (applySiteLanguageUI index.html e thake, tai load er por)
+   --------------------------------------------------------------- */
+function initLanguageEngine() {
+    try {
+        if (typeof SITE_TRANSLATIONS === "object" && SITE_TRANSLATIONS.bn) {
+            SITE_TRANSLATIONS.bn.helpTitle = "সাহায্য লাগবে? আমরা আছি আপনার পাশে";
+            SITE_TRANSLATIONS.bn.helpSub = "প্রোডাক্ট বা অর্ডার নিয়ে কোনো প্রশ্ন আছে? আমাদের জানান";
+        }
+    } catch (e) {}
+
+    window.__lastAppliedLang = getLangCode();
+
+    if (typeof applySiteLanguageUI === "function" && !applySiteLanguageUI.__wrapped6) {
+        const orig = applySiteLanguageUI;
+        applySiteLanguageUI = function (code) {
+            orig(code);
+            const now = (code === "en") ? "en" : "bn";
+            if (window.__lastAppliedLang !== now) {
+                window.__lastAppliedLang = now;
+                refreshLanguageDependentUI();
+            } else {
+                scheduleLangTranslate();
+            }
+        };
+        applySiteLanguageUI.__wrapped6 = true;
+    }
+
+    refreshLanguageDependentUI();
+    attachCatTranslationListener();
+
+    /* order details popup pore toiri hoy, tai body te notun element ashle observer boshabe */
+    if (document.body && !document.body.__langBodyObserved) {
+        document.body.__langBodyObserved = true;
+        new MutationObserver(ensureLangObservers).observe(document.body, { childList: true });
+    }
+}
+window.addEventListener("load", function () {
+    setTimeout(initLanguageEngine, 0);
+});
