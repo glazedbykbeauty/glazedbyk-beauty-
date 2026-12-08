@@ -7564,3 +7564,1142 @@ function initLanguageEngine() {
 window.addEventListener("load", function () {
     setTimeout(initLanguageEngine, 0);
 });
+/* =====================================================================
+   admin-fixes-7.js  -  Notification system
+   script.js er ekdom shesh e, admin-fixes-6.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ja ja hobe:
+   1) Site e Wishlist ar Cart er majhkhane Bell icon (unread number shoho)
+   2) Notification dile user er screen e "Special Store Announcement" popup
+   3) Admin panel > Management Center e "Notifications" card
+      (Create / Publish / Edit / Delete / Preview / Recent Notifications)
+   4) Firebase live: admin publish, edit ba delete korlei sob user er site e sathe sathe
+   ===================================================================== */
+
+const NOTIF_TYPES = {
+    offer:        { en: "Special Offer",    icon: "fa-gift",                 pillEn: "SPECIAL OFFER",                pillBn: "বিশেষ অফার" },
+    announcement: { en: "Announcement",     icon: "fa-bullhorn",             pillEn: "SPECIAL STORE ANNOUNCEMENT",   pillBn: "বিশেষ ঘোষণা" },
+    new_arrival:  { en: "New Arrival",      icon: "fa-wand-magic-sparkles",  pillEn: "NEW ARRIVAL",                  pillBn: "নতুন প্রোডাক্ট" },
+    sale:         { en: "Discount / Sale",  icon: "fa-tags",                 pillEn: "DISCOUNT ALERT",               pillBn: "ডিসকাউন্ট অ্যালার্ট" },
+    update:       { en: "Store Update",     icon: "fa-circle-info",          pillEn: "STORE UPDATE",                 pillBn: "স্টোর আপডেট" },
+    general:      { en: "General",          icon: "fa-bell",                 pillEn: "NOTIFICATION",                 pillBn: "নোটিফিকেশন" }
+};
+
+const NOTIF_AUDIENCES = {
+    all: "All Users",
+    registered: "Registered Users",
+    guest: "Guests Only"
+};
+
+function ntLang(en, bn) {
+    return (typeof getLangCode === "function" && getLangCode() === "en") ? en : bn;
+}
+
+/* ---------------------------------------------------------------
+   Data helpers
+   --------------------------------------------------------------- */
+function getNotifStore() {
+    const raw = safeJsonParse("sw_notifications", null);
+    const items = raw && Array.isArray(raw.items) ? raw.items : [];
+    return items.filter(function (n) { return n && n.id; });
+}
+
+function notifKey(n) {
+    return `${n.id}:${n.updatedAt || n.createdAt || 0}`;
+}
+
+function isNotifExpired(n) {
+    if (!n || !n.expiry) return false;
+    const end = new Date(`${n.expiry}T23:59:59`);
+    return !Number.isNaN(end.getTime()) && Date.now() > end.getTime();
+}
+
+function isNotifForCurrentUser(n) {
+    const a = n.audience || "all";
+    if (a === "registered") return Boolean(currentUser);
+    if (a === "guest") return !currentUser;
+    return true;
+}
+
+function getVisibleNotifs() {
+    return getNotifStore()
+        .filter(function (n) { return !isNotifExpired(n) && isNotifForCurrentUser(n); })
+        .sort(function (a, b) { return Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0); });
+}
+
+function getKeySet(storageKey) {
+    const arr = safeJsonParse(storageKey, []);
+    return new Set(Array.isArray(arr) ? arr : []);
+}
+
+function saveKeySet(storageKey, set) {
+    try { localStorage.setItem(storageKey, JSON.stringify(Array.from(set).slice(-300))); } catch (e) {}
+}
+
+function notifTimeAgo(ts) {
+    const diff = Math.max(0, Date.now() - Number(ts || 0));
+    const min = Math.floor(diff / 60000);
+    if (min < 1) return ntLang("Just now", "এইমাত্র");
+    if (min < 60) return ntLang(`${min} min ago`, `${min} মিনিট আগে`);
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return ntLang(`${hr} hour ago`, `${hr} ঘণ্টা আগে`);
+    const d = new Date(Number(ts));
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function notifAdminDate(ts) {
+    const d = new Date(Number(ts));
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let h = d.getHours();
+    const ap = h >= 12 ? "PM" : "AM";
+    h = h % 12 || 12;
+    return `${months[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} ${String(h).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${ap}`;
+}
+
+function notifMsgHtml(text) {
+    return escapeHtmlAttr(text).replace(/\n/g, "<br>");
+}
+
+function getNotifBrandName() {
+    const cfg = safeJsonParse("sw_config", {});
+    return cfg.brandName || "Glazed by K-Beauty";
+}
+
+/* ---------------------------------------------------------------
+   Styles (customer + admin)
+   --------------------------------------------------------------- */
+function ensureNotifStyles() {
+    if (document.getElementById("notif-styles")) return;
+    const st = document.createElement("style");
+    st.id = "notif-styles";
+    st.textContent = `
+        #notif-top-btn { position: relative; }
+        #notif-top-btn.has-unread i { color: #d81b7a; }
+        #notif-top-btn.has-unread i.notif-ring { animation: notifRing 1.6s ease-in-out infinite; transform-origin: 50% 10%; }
+        @keyframes notifRing { 0%,60%,100% { transform: rotate(0); } 10% { transform: rotate(14deg); } 20% { transform: rotate(-12deg); } 30% { transform: rotate(8deg); } 40% { transform: rotate(-6deg); } }
+
+        /* ---- Popup ---- */
+        #np-overlay { position: fixed; inset: 0; z-index: 100010; background: rgba(48, 12, 34, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); display: none; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; }
+        #np-overlay.open { display: flex; }
+        .np-card { position: relative; width: min(92vw, 390px); border-radius: 28px; padding: 26px 20px 24px; text-align: center; box-sizing: border-box; overflow: hidden;
+            background: radial-gradient(circle at 0% 100%, #ffbfdc 0, rgba(255,191,220,0) 42%), radial-gradient(circle at 100% 100%, #ffcfe4 0, rgba(255,207,228,0) 40%), linear-gradient(180deg, #ffffff 0%, #fff0f6 100%);
+            border: 1px solid #ffd0e3; box-shadow: 0 24px 60px rgba(120, 20, 70, 0.35); animation: npPop 0.28s ease-out; }
+        @keyframes npPop { from { transform: scale(0.88); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .np-close { position: absolute; top: 14px; right: 14px; width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid #f9a8d4; background: #fff0f6; color: #d81b7a; font-size: 1.05rem; font-weight: 800; cursor: pointer; line-height: 1; }
+        .np-icon { width: 92px; height: 92px; border-radius: 50%; margin: 6px auto 12px; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, #ffe3f0 0%, #ffc4de 100%); color: #d81b7a; font-size: 2.5rem; position: relative; }
+        .np-icon i { transform: rotate(-12deg); }
+        .np-heart { position: absolute; font-size: 0.95rem; opacity: 0.85; pointer-events: none; }
+        .np-pill { display: inline-flex; align-items: center; gap: 8px; background: linear-gradient(90deg, #d81b7a, #f0488f); color: #fff; font-weight: 800; font-size: 0.74rem; letter-spacing: 0.4px; padding: 9px 16px; border-radius: 999px; box-shadow: 0 6px 14px rgba(216, 27, 122, 0.3); max-width: 100%; box-sizing: border-box; }
+        .np-title { font-size: 1.5rem; line-height: 1.25; font-weight: 800; color: #1f2937; margin: 16px 6px 8px; word-break: break-word; }
+        .np-hl { color: #d81b7a; white-space: nowrap; }
+        .np-msg { font-size: 1rem; line-height: 1.55; color: #475569; margin: 0 8px; word-break: break-word; }
+        .np-bow { display: flex; align-items: center; gap: 10px; margin: 16px 14px 14px; color: #f472b6; }
+        .np-bow span { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(244,114,182,0), #f9a8d4, rgba(244,114,182,0)); }
+        .np-ok { border: none; cursor: pointer; background: linear-gradient(90deg, #d81b7a, #f0488f); color: #fff; font-weight: 800; font-size: 1.05rem; padding: 12px 38px; border-radius: 999px; box-shadow: 0 8px 18px rgba(216, 27, 122, 0.35); position: relative; z-index: 2; }
+        .np-flower { position: absolute; font-size: 3.6rem; opacity: 0.75; pointer-events: none; }
+
+        /* ---- Bell panel ---- */
+        #nbp-overlay { position: fixed; inset: 0; z-index: 100008; background: rgba(15, 23, 42, 0.25); display: none; }
+        #nbp-overlay.open { display: block; }
+        #nbp-panel { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); width: min(94vw, 410px); max-height: 74vh; overflow: hidden; display: none; flex-direction: column; background: #fff; border-radius: 22px; z-index: 100009; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.3); border: 1px solid #fbcfe8; }
+        #nbp-panel.open { display: flex; }
+        .nbp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; background: linear-gradient(90deg, #4a1233, #7a1d52); color: #fff; }
+        .nbp-head b { font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+        .nbp-x { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.12); color: #fff; font-weight: 800; cursor: pointer; }
+        .nbp-list { overflow-y: auto; padding: 8px 10px 12px; }
+        .nbp-item { display: flex; gap: 11px; padding: 11px 8px; border-radius: 14px; cursor: pointer; border-bottom: 1px solid #f8fafc; }
+        .nbp-item.unread { background: #fff1f7; }
+        .nbp-ico { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #ffe3f0; color: #d81b7a; font-size: 1.05rem; }
+        .nbp-body { min-width: 0; flex: 1; }
+        .nbp-title { font-weight: 800; font-size: 0.9rem; color: #0f172a; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+        .nbp-new { background: #d81b7a; color: #fff; font-size: 0.6rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; letter-spacing: 0.4px; }
+        .nbp-msg { font-size: 0.8rem; color: #64748b; margin-top: 3px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .nbp-time { font-size: 0.7rem; color: #94a3b8; margin-top: 4px; }
+        .nbp-empty { text-align: center; color: #94a3b8; padding: 34px 10px; font-size: 0.88rem; }
+
+        /* ---- Admin ---- */
+        .ntf-head { display: flex; align-items: center; gap: 10px; padding: 13px 16px; background: linear-gradient(90deg, #3b0f2b, #6d1a4d); color: #fff; border-radius: 16px 16px 0 0; font-weight: 800; font-size: 1.02rem; }
+        .ntf-head .ntf-grow { flex: 1; }
+        .ntf-new-pill { background: #d81b7a; color: #fff; font-size: 0.7rem; padding: 3px 10px; border-radius: 999px; font-weight: 800; }
+        .ntf-viewall { color: #ff8cc6; font-size: 0.8rem; font-weight: 800; cursor: pointer; background: none; border: none; }
+        .ntf-box { background: #fff; border: 1px solid #fbcfe8; border-top: none; border-radius: 0 0 16px 16px; padding: 14px; margin-bottom: 14px; }
+        .ntf-intro { display: flex; align-items: center; gap: 12px; background: linear-gradient(90deg, #fff0f6, #fff); border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; }
+        .ntf-intro .ntf-mega { font-size: 2.1rem; }
+        .ntf-intro b { color: #1f2937; font-size: 0.98rem; }
+        .ntf-intro div div { font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+        .ntf-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .ntf-lbl { font-size: 0.8rem; font-weight: 800; color: #1f2937; margin: 10px 0 5px; display: block; }
+        .ntf-in { width: 100%; box-sizing: border-box; border: 1px solid #f9a8d4; border-radius: 12px; padding: 10px 12px; font-size: 0.88rem; background: #fffafc; color: #0f172a; font-family: inherit; }
+        .ntf-in:focus { outline: none; border-color: #d81b7a; }
+        .ntf-btn { width: 100%; border: none; cursor: pointer; background: linear-gradient(90deg, #d81b7a, #f0488f); color: #fff; font-weight: 800; font-size: 0.98rem; padding: 13px; border-radius: 999px; margin-top: 14px; box-shadow: 0 8px 18px rgba(216, 27, 122, 0.3); }
+        .ntf-cancel { width: 100%; border: 1px solid #fbcfe8; cursor: pointer; background: #fff; color: #be185d; font-weight: 800; font-size: 0.85rem; padding: 10px; border-radius: 999px; margin-top: 8px; display: none; }
+        .ntf-prev-title { text-align: center; font-weight: 800; color: #be185d; background: #ffe3f0; padding: 8px; border-radius: 12px 12px 0 0; margin-top: 16px; }
+        .ntf-prev { border: 1px solid #fbcfe8; border-top: none; border-radius: 0 0 14px 14px; padding: 12px; background: #fff7fb; position: relative; }
+        .ntf-prev-top { display: flex; gap: 10px; align-items: flex-start; }
+        .ntf-prev-ico { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; background: #ffd9ea; color: #d81b7a; display: flex; align-items: center; justify-content: center; }
+        .ntf-prev b { font-size: 0.88rem; color: #0f172a; }
+        .ntf-prev small { color: #94a3b8; display: block; font-size: 0.7rem; }
+        .ntf-prev p { margin: 8px 0 0; font-size: 0.82rem; color: #475569; line-height: 1.5; word-break: break-word; }
+        .ntf-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid #f1f5f9; }
+        .ntf-row:last-child { border-bottom: none; }
+        .ntf-row-ico { width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: #ffe3f0; color: #d81b7a; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
+        .ntf-row-main { min-width: 0; flex: 1; }
+        .ntf-row-main b { display: block; font-size: 0.9rem; color: #0f172a; }
+        .ntf-row-main span { display: block; font-size: 0.76rem; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ntf-row-main small { display: block; font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+        .ntf-st { font-size: 0.7rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+        .ntf-st.pub { background: #dcfce7; color: #15803d; }
+        .ntf-st.exp { background: #f1f5f9; color: #64748b; }
+        .ntf-acts { display: flex; gap: 8px; margin-top: 6px; }
+        .ntf-acts button { background: none; border: none; font-size: 0.76rem; font-weight: 800; cursor: pointer; padding: 2px 4px; }
+        .ntf-acts .ntf-edit { color: #be185d; }
+        .ntf-acts .ntf-del { color: #dc2626; }
+        .ntf-empty { text-align: center; color: #94a3b8; font-size: 0.85rem; padding: 18px 0; }
+        .ntf-cc-badge { position: absolute; top: 8px; right: 10px; background: #d81b7a; color: #fff; min-width: 22px; height: 22px; border-radius: 999px; font-size: 0.72rem; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 6px; box-sizing: border-box; }
+    `;
+    document.head.appendChild(st);
+}
+
+/* ---------------------------------------------------------------
+   CUSTOMER SIDE: Bell icon
+   --------------------------------------------------------------- */
+function ensureNotifBell() {
+    if (document.getElementById("notif-top-btn")) return;
+    const cartBtn = document.querySelector(".cart-top-btn");
+    if (!cartBtn || !cartBtn.parentElement) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "notif-top-btn";
+    btn.className = "header-action-icon-btn notif-top-btn";
+    btn.setAttribute("aria-label", "Notifications");
+    btn.title = "Notifications";
+    btn.innerHTML = `<i class="fa-regular fa-bell" id="notif-bell-icon"></i><span id="notif-count" class="header-mini-count" style="display:none;">0</span>`;
+    btn.addEventListener("click", toggleNotifPanel);
+    cartBtn.parentElement.insertBefore(btn, cartBtn);
+}
+
+function getUnreadNotifCount() {
+    const read = getKeySet("sw_notif_read");
+    return getVisibleNotifs().filter(function (n) { return !read.has(notifKey(n)); }).length;
+}
+
+function updateNotifBadge() {
+    const btn = document.getElementById("notif-top-btn");
+    if (!btn) return;
+    const count = getUnreadNotifCount();
+    const badge = document.getElementById("notif-count");
+    const icon = document.getElementById("notif-bell-icon");
+    if (badge) {
+        badge.innerText = String(count > 9 ? "9+" : count);
+        badge.style.display = count > 0 ? "inline-flex" : "none";
+    }
+    if (icon) {
+        icon.className = count > 0 ? "fa-solid fa-bell notif-ring" : "fa-regular fa-bell";
+    }
+    btn.classList.toggle("has-unread", count > 0);
+}
+
+function markAllNotifsRead() {
+    const read = getKeySet("sw_notif_read");
+    getVisibleNotifs().forEach(function (n) { read.add(notifKey(n)); });
+    saveKeySet("sw_notif_read", read);
+    updateNotifBadge();
+}
+
+function markNotifRead(n) {
+    const read = getKeySet("sw_notif_read");
+    read.add(notifKey(n));
+    saveKeySet("sw_notif_read", read);
+    updateNotifBadge();
+}
+
+/* ---------------------------------------------------------------
+   CUSTOMER SIDE: Bell panel (list)
+   --------------------------------------------------------------- */
+function ensureNotifPanel() {
+    if (document.getElementById("nbp-panel")) return;
+    const overlay = document.createElement("div");
+    overlay.id = "nbp-overlay";
+    overlay.addEventListener("click", closeNotifPanel);
+    const panel = document.createElement("div");
+    panel.id = "nbp-panel";
+    document.body.appendChild(overlay);
+    document.body.appendChild(panel);
+}
+
+function renderNotifPanel() {
+    const panel = document.getElementById("nbp-panel");
+    if (!panel) return;
+    const read = getKeySet("sw_notif_read");
+    const list = getVisibleNotifs();
+
+    const rows = list.length
+        ? list.map(function (n) {
+            const t = NOTIF_TYPES[n.type] || NOTIF_TYPES.general;
+            const unread = !read.has(notifKey(n));
+            return `
+                <div class="nbp-item ${unread ? "unread" : ""}" data-id="${escapeHtmlAttr(n.id)}">
+                    <div class="nbp-ico"><i class="fa-solid ${t.icon}"></i></div>
+                    <div class="nbp-body">
+                        <div class="nbp-title">${escapeHtmlAttr(n.title)} ${unread ? `<span class="nbp-new">NEW</span>` : ""}</div>
+                        <div class="nbp-msg">${notifMsgHtml(n.message)}</div>
+                        <div class="nbp-time">${escapeHtmlAttr(notifTimeAgo(n.updatedAt || n.createdAt))}</div>
+                    </div>
+                </div>`;
+        }).join("")
+        : `<div class="nbp-empty"><i class="fa-regular fa-bell-slash" style="font-size:1.8rem; display:block; margin-bottom:8px;"></i>${ntLang("No notifications yet", "এখনো কোনো নোটিফিকেশন নেই")}</div>`;
+
+    panel.innerHTML = `
+        <div class="nbp-head"><b><i class="fa-solid fa-bell"></i> ${ntLang("Notifications", "নোটিফিকেশন")}</b><button type="button" class="nbp-x" id="nbp-x">✕</button></div>
+        <div class="nbp-list">${rows}</div>
+    `;
+
+    const x = document.getElementById("nbp-x");
+    if (x) x.addEventListener("click", closeNotifPanel);
+    panel.querySelectorAll(".nbp-item").forEach(function (el) {
+        el.addEventListener("click", function () {
+            const n = getVisibleNotifs().find(function (it) { return it.id === el.getAttribute("data-id"); });
+            if (n) {
+                closeNotifPanel();
+                showNotificationPopup(n);
+            }
+        });
+    });
+}
+
+function openNotifPanel() {
+    ensureNotifPanel();
+    renderNotifPanel();
+    document.getElementById("nbp-overlay").classList.add("open");
+    document.getElementById("nbp-panel").classList.add("open");
+    markAllNotifsRead();
+}
+
+function closeNotifPanel() {
+    const o = document.getElementById("nbp-overlay");
+    const p = document.getElementById("nbp-panel");
+    if (o) o.classList.remove("open");
+    if (p) p.classList.remove("open");
+}
+
+function toggleNotifPanel() {
+    const p = document.getElementById("nbp-panel");
+    if (p && p.classList.contains("open")) closeNotifPanel();
+    else openNotifPanel();
+}
+
+/* ---------------------------------------------------------------
+   CUSTOMER SIDE: Popup
+   --------------------------------------------------------------- */
+function buildPopupTitleHtml(title) {
+    const brand = getNotifBrandName();
+    const t = String(title || "");
+    const idx = brand ? t.toLowerCase().indexOf(brand.toLowerCase()) : -1;
+    if (idx < 0) return escapeHtmlAttr(t);
+    let end = idx + brand.length;
+    if (t.charAt(end) === "!") end += 1;
+    return `${escapeHtmlAttr(t.slice(0, idx))}<span class="np-hl">${escapeHtmlAttr(t.slice(idx, end))}</span>${escapeHtmlAttr(t.slice(end))}`;
+}
+
+function ensureNotifPopup() {
+    if (document.getElementById("np-overlay")) return;
+    const ov = document.createElement("div");
+    ov.id = "np-overlay";
+    ov.addEventListener("click", function (e) {
+        if (e.target === ov) closeNotificationPopup();
+    });
+    document.body.appendChild(ov);
+}
+
+function showNotificationPopup(n) {
+    if (!n) return;
+    ensureNotifStyles();
+    ensureNotifPopup();
+    const t = NOTIF_TYPES[n.type] || NOTIF_TYPES.general;
+    const ov = document.getElementById("np-overlay");
+    ov.innerHTML = `
+        <div class="np-card" role="dialog" aria-modal="true">
+            <span class="np-flower" style="left:-10px; bottom:-8px;">🌸</span>
+            <span class="np-flower" style="right:-8px; bottom:-6px; font-size:3.2rem;">🌸</span>
+            <button type="button" class="np-close" id="np-close-btn" aria-label="Close">✕</button>
+            <div class="np-icon">
+                <i class="fa-solid ${t.icon}"></i>
+                <span class="np-heart" style="left:-26px; top:8px;">💗</span>
+                <span class="np-heart" style="right:-24px; top:2px; font-size:0.75rem;">💗</span>
+                <span class="np-heart" style="right:-14px; bottom:6px; font-size:0.6rem;">💗</span>
+            </div>
+            <div class="np-pill"><i class="fa-solid fa-bell"></i> ${escapeHtmlAttr(ntLang(t.pillEn, t.pillBn))}</div>
+            <h3 class="np-title">${buildPopupTitleHtml(n.title)}</h3>
+            <p class="np-msg">${notifMsgHtml(n.message)}</p>
+            <div class="np-bow"><span></span>🎀<span></span></div>
+            <button type="button" class="np-ok" id="np-ok-btn">${ntLang("OK", "ঠিক আছে")} ›</button>
+        </div>
+    `;
+    ov.classList.add("open");
+    window.__npCurrent = n;
+
+    const close = function () { closeNotificationPopup(); };
+    document.getElementById("np-close-btn").addEventListener("click", close);
+    document.getElementById("np-ok-btn").addEventListener("click", close);
+}
+
+function closeNotificationPopup() {
+    const ov = document.getElementById("np-overlay");
+    if (ov) ov.classList.remove("open");
+    if (window.__npCurrent) {
+        markNotifRead(window.__npCurrent);
+        window.__npCurrent = null;
+    }
+}
+
+/* Notun notification ashle (live) popup dekhano */
+function maybeShowNotifPopup() {
+    if (window.__adminSessionActive) return;
+    const seen = getKeySet("sw_notif_popup_seen");
+    const fresh = getVisibleNotifs().filter(function (n) { return !seen.has(notifKey(n)); });
+    if (!fresh.length) return;
+    fresh.forEach(function (n) { seen.add(notifKey(n)); });
+    saveKeySet("sw_notif_popup_seen", seen);
+    showNotificationPopup(fresh[0]);
+}
+
+/* ---------------------------------------------------------------
+   Firebase live sync
+   --------------------------------------------------------------- */
+function applyCloudNotifications(val) {
+    let items = [];
+    if (val && typeof val === "object") {
+        const raw = val.items;
+        if (Array.isArray(raw)) items = raw.filter(Boolean);
+        else if (raw && typeof raw === "object") items = Object.values(raw).filter(Boolean);
+    }
+    const payload = { items: items, updatedAt: (val && val.updatedAt) || Date.now() };
+    try { localStorage.setItem("sw_notifications", JSON.stringify(payload)); } catch (e) {}
+    onNotificationsChanged(true);
+}
+
+function onNotificationsChanged(fromCloud) {
+    updateNotifBadge();
+    const panel = document.getElementById("nbp-panel");
+    if (panel && panel.classList.contains("open")) {
+        renderNotifPanel();
+        markAllNotifsRead();
+    }
+    try { renderNotifAdminList(); } catch (e) {}
+    if (fromCloud) maybeShowNotifPopup();
+}
+
+function attachNotifListener() {
+    if (!firebaseInitialized || !firebaseDb) {
+        setTimeout(attachNotifListener, 600);
+        return;
+    }
+    if (window.__notifListenerAttached) return;
+    window.__notifListenerAttached = true;
+    firebaseDb.ref("store_sync/sw_notifications").on("value", function (snap) {
+        applyCloudNotifications(snap.val());
+    });
+}
+
+function saveNotifItems(items) {
+    const payload = { items: items, updatedAt: Date.now() };
+    try { localStorage.setItem("sw_notifications", JSON.stringify(payload)); } catch (e) {}
+    let pushed = false;
+    if (firebaseInitialized && firebaseDb) {
+        try {
+            firebaseDb.ref("store_sync/sw_notifications").set(sanitizeForFirebase(payload)).catch(function () {});
+            pushed = true;
+        } catch (e) {}
+    }
+    onNotificationsChanged(false);
+    return pushed;
+}
+
+/* ---------------------------------------------------------------
+   ADMIN SIDE
+   --------------------------------------------------------------- */
+function ensureNotifAdminCard() {
+    const grid = document.querySelector(".admin-cc-grid");
+    if (!grid || document.getElementById("ntf-cc-card")) return;
+
+    const card = document.createElement("button");
+    card.type = "button";
+    card.id = "ntf-cc-card";
+    card.className = "admin-cc-card admin-v2-mod-card";
+    card.style.position = "relative";
+    card.setAttribute("onclick", "openAdminSection('tab-notifications', 'Notifications')");
+    card.innerHTML = `
+        <span class="admin-cc-icon"><i class="fa-solid fa-bell"></i></span>
+        <span class="admin-cc-label">Notifications</span>
+        <span class="ntf-cc-badge" id="ntf-cc-badge" style="display:none;">0</span>
+    `;
+
+    let activityCard = null;
+    grid.querySelectorAll("button").forEach(function (b) {
+        if ((b.getAttribute("onclick") || "").indexOf("tab-activity") > -1) activityCard = b;
+    });
+    if (activityCard && activityCard.nextSibling) grid.insertBefore(card, activityCard.nextSibling);
+    else grid.appendChild(card);
+
+    const modCount = document.querySelector(".admin-v2-modules-count");
+    if (modCount) modCount.innerText = `${grid.querySelectorAll(".admin-v2-mod-card").length} Modules`;
+
+    if (typeof adminSectionTitles === "object") adminSectionTitles["tab-notifications"] = "Notifications";
+}
+
+function ensureNotifAdminPane() {
+    if (document.getElementById("tab-notifications")) return;
+    const detail = document.getElementById("admin-section-detail-view");
+    if (!detail) return;
+
+    const typeOpts = Object.keys(NOTIF_TYPES).map(function (k) {
+        return `<option value="${k}">${NOTIF_TYPES[k].en}</option>`;
+    }).join("");
+    const audOpts = Object.keys(NOTIF_AUDIENCES).map(function (k) {
+        return `<option value="${k}">${NOTIF_AUDIENCES[k]}</option>`;
+    }).join("");
+
+    const pane = document.createElement("div");
+    pane.id = "tab-notifications";
+    pane.className = "dash-tab-content";
+    pane.innerHTML = `
+        <div class="ntf-head"><i class="fa-solid fa-bell"></i><span class="ntf-grow">Notification Management</span><span class="ntf-new-pill" id="ntf-new-pill">● 0 New</span></div>
+        <div class="ntf-box">
+            <div class="ntf-intro"><span class="ntf-mega">📣</span><div><b>Create &amp; Publish Notifications</b><div>Send announcements, offers and updates to your users.</div></div></div>
+
+            <input type="hidden" id="ntf-edit-id" value="">
+            <div class="ntf-grid2">
+                <div><span class="ntf-lbl" style="margin-top:0;">Notification Type</span><select id="ntf-type" class="ntf-in">${typeOpts}</select></div>
+                <div><span class="ntf-lbl" style="margin-top:0;">Audience</span><select id="ntf-audience" class="ntf-in">${audOpts}</select></div>
+            </div>
+            <span class="ntf-lbl">Title (Short &amp; Attractive)</span>
+            <input type="text" id="ntf-title" class="ntf-in" maxlength="80" placeholder="Special Discount for You!">
+            <span class="ntf-lbl">Message</span>
+            <textarea id="ntf-message" class="ntf-in" rows="3" maxlength="300" placeholder="Get up to 50% OFF on selected Korean beauty products. Shop now and glow more!" style="resize:vertical;"></textarea>
+            <span class="ntf-lbl">Expiry Date (Optional)</span>
+            <input type="date" id="ntf-expiry" class="ntf-in">
+
+            <button type="button" class="ntf-btn" id="ntf-publish-btn"><i class="fa-solid fa-paper-plane"></i> Publish Notification</button>
+            <button type="button" class="ntf-cancel" id="ntf-cancel-btn">Cancel Edit</button>
+
+            <div class="ntf-prev-title">Preview</div>
+            <div class="ntf-prev">
+                <div class="ntf-prev-top">
+                    <div class="ntf-prev-ico"><i class="fa-solid fa-bell" id="ntf-prev-icon"></i></div>
+                    <div style="flex:1; min-width:0;"><b id="ntf-prev-title">Special Discount for You!</b><small id="ntf-prev-sub">Glazed by K-Beauty · Just now</small></div>
+                </div>
+                <p id="ntf-prev-msg">Get up to 50% OFF on selected Korean beauty products. Shop now and glow more! 💗</p>
+            </div>
+        </div>
+
+        <div class="ntf-head"><i class="fa-regular fa-clock"></i><span class="ntf-grow">Recent Notifications</span><button type="button" class="ntf-viewall" id="ntf-viewall-btn">View All →</button></div>
+        <div class="ntf-box" id="ntf-list"></div>
+    `;
+    detail.appendChild(pane);
+
+    document.getElementById("ntf-publish-btn").addEventListener("click", publishNotification);
+    document.getElementById("ntf-cancel-btn").addEventListener("click", resetNotifForm);
+    document.getElementById("ntf-viewall-btn").addEventListener("click", function () {
+        window.__ntfShowAll = !window.__ntfShowAll;
+        this.innerText = window.__ntfShowAll ? "Show Less ↑" : "View All →";
+        renderNotifAdminList();
+    });
+    ["ntf-type", "ntf-title", "ntf-message"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener("input", updateNotifPreview);
+            el.addEventListener("change", updateNotifPreview);
+        }
+    });
+    updateNotifPreview();
+}
+
+function updateNotifPreview() {
+    const type = (document.getElementById("ntf-type") || {}).value || "general";
+    const title = ((document.getElementById("ntf-title") || {}).value || "").trim() || "Special Discount for You!";
+    const msg = ((document.getElementById("ntf-message") || {}).value || "").trim() || "Get up to 50% OFF on selected Korean beauty products. Shop now and glow more! 💗";
+    const t = NOTIF_TYPES[type] || NOTIF_TYPES.general;
+    const icon = document.getElementById("ntf-prev-icon");
+    if (icon) icon.className = `fa-solid ${t.icon}`;
+    const tEl = document.getElementById("ntf-prev-title");
+    if (tEl) tEl.innerText = title;
+    const sEl = document.getElementById("ntf-prev-sub");
+    if (sEl) sEl.innerText = `${getNotifBrandName()} · Just now`;
+    const mEl = document.getElementById("ntf-prev-msg");
+    if (mEl) mEl.innerText = msg;
+}
+
+function resetNotifForm() {
+    const ids = { "ntf-edit-id": "", "ntf-title": "", "ntf-message": "", "ntf-expiry": "" };
+    Object.keys(ids).forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.value = ids[id];
+    });
+    const type = document.getElementById("ntf-type");
+    if (type) type.value = "offer";
+    const aud = document.getElementById("ntf-audience");
+    if (aud) aud.value = "all";
+    const btn = document.getElementById("ntf-publish-btn");
+    if (btn) btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Publish Notification`;
+    const cancel = document.getElementById("ntf-cancel-btn");
+    if (cancel) cancel.style.display = "none";
+    updateNotifPreview();
+}
+
+function publishNotification() {
+    const get = function (id) { const el = document.getElementById(id); return el ? el.value : ""; };
+    const type = get("ntf-type") || "general";
+    const audience = get("ntf-audience") || "all";
+    const title = get("ntf-title").trim();
+    const message = get("ntf-message").trim();
+    const expiry = get("ntf-expiry").trim();
+    const editId = get("ntf-edit-id");
+
+    if (!title || !message) {
+        showSuccessModal("ত্রুটি!", "নোটিফিকেশনের Title ও Message দুটোই লিখুন।", null, true);
+        return;
+    }
+
+    const items = getNotifStore();
+    const now = Date.now();
+    let isEdit = false;
+
+    if (editId) {
+        const idx = items.findIndex(function (n) { return n.id === editId; });
+        if (idx > -1) {
+            items[idx] = Object.assign({}, items[idx], { type: type, audience: audience, title: title, message: message, expiry: expiry, updatedAt: now });
+            isEdit = true;
+        }
+    }
+    if (!isEdit) {
+        items.unshift({
+            id: `n_${now}_${Math.random().toString(36).slice(2, 7)}`,
+            type: type, audience: audience, title: title, message: message, expiry: expiry,
+            status: "published", createdAt: now, updatedAt: now
+        });
+    }
+
+    const pushed = saveNotifItems(items);
+    resetNotifForm();
+
+    if (pushed) {
+        showSuccessModal("সফল!", isEdit ? "নোটিফিকেশন আপডেট হয়েছে! ইউজারদের কাছে লাইভ চলে গেছে।" : "নোটিফিকেশন পাবলিশ হয়েছে! ইউজারদের কাছে লাইভ চলে গেছে।");
+    } else {
+        showSuccessModal("সতর্কতা!", "Firebase কানেক্ট হয়নি, তাই নোটিফিকেশন শুধু এই ডিভাইসে সেভ হয়েছে। ইন্টারনেট চেক করে আবার চেষ্টা করুন।", null, true);
+    }
+}
+
+function editNotification(id) {
+    const n = getNotifStore().find(function (it) { return it.id === id; });
+    if (!n) return;
+    const set = function (elId, v) { const el = document.getElementById(elId); if (el) el.value = v || ""; };
+    set("ntf-edit-id", n.id);
+    set("ntf-type", n.type || "general");
+    set("ntf-audience", n.audience || "all");
+    set("ntf-title", n.title);
+    set("ntf-message", n.message);
+    set("ntf-expiry", n.expiry);
+    const btn = document.getElementById("ntf-publish-btn");
+    if (btn) btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Update Notification`;
+    const cancel = document.getElementById("ntf-cancel-btn");
+    if (cancel) cancel.style.display = "block";
+    updateNotifPreview();
+    const pane = document.getElementById("tab-notifications");
+    if (pane) pane.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function deleteNotification(id) {
+    if (!window.confirm("এই নোটিফিকেশনটি ডিলিট করতে চান?")) return;
+    const items = getNotifStore().filter(function (n) { return n.id !== id; });
+    saveNotifItems(items);
+    const editId = document.getElementById("ntf-edit-id");
+    if (editId && editId.value === id) resetNotifForm();
+}
+
+function renderNotifAdminList() {
+    const items = getNotifStore().sort(function (a, b) { return Number(b.createdAt || 0) - Number(a.createdAt || 0); });
+    const activeCount = items.filter(function (n) { return !isNotifExpired(n); }).length;
+
+    const badge = document.getElementById("ntf-cc-badge");
+    if (badge) {
+        badge.innerText = String(activeCount);
+        badge.style.display = activeCount > 0 ? "flex" : "none";
+    }
+    const pill = document.getElementById("ntf-new-pill");
+    if (pill) pill.innerText = `● ${activeCount} New`;
+
+    const box = document.getElementById("ntf-list");
+    if (!box) return;
+    const shown = window.__ntfShowAll ? items : items.slice(0, 5);
+
+    if (!shown.length) {
+        box.innerHTML = `<div class="ntf-empty">এখনো কোনো নোটিফিকেশন নেই। উপরের ফর্ম থেকে প্রথম নোটিফিকেশন পাবলিশ করুন।</div>`;
+        return;
+    }
+
+    box.innerHTML = shown.map(function (n) {
+        const t = NOTIF_TYPES[n.type] || NOTIF_TYPES.general;
+        const expired = isNotifExpired(n);
+        return `
+            <div class="ntf-row">
+                <div class="ntf-row-ico"><i class="fa-solid ${t.icon}"></i></div>
+                <div class="ntf-row-main">
+                    <b>${escapeHtmlAttr(n.title)}</b>
+                    <span>${escapeHtmlAttr(n.message)}</span>
+                    <small>${escapeHtmlAttr(notifAdminDate(n.updatedAt || n.createdAt))} · ${escapeHtmlAttr(NOTIF_AUDIENCES[n.audience] || "All Users")}${n.expiry ? ` · Expires ${escapeHtmlAttr(n.expiry)}` : ""}</small>
+                    <div class="ntf-acts">
+                        <button type="button" class="ntf-edit" data-act="edit" data-id="${escapeHtmlAttr(n.id)}"><i class="fa-solid fa-pen"></i> Edit</button>
+                        <button type="button" class="ntf-del" data-act="del" data-id="${escapeHtmlAttr(n.id)}"><i class="fa-regular fa-trash-can"></i> Delete</button>
+                    </div>
+                </div>
+                <span class="ntf-st ${expired ? "exp" : "pub"}">${expired ? "Expired" : "Published"}</span>
+            </div>`;
+    }).join("");
+
+    box.querySelectorAll("button[data-act]").forEach(function (b) {
+        b.addEventListener("click", function () {
+            const id = b.getAttribute("data-id");
+            if (b.getAttribute("data-act") === "edit") editNotification(id);
+            else deleteNotification(id);
+        });
+    });
+}
+
+/* Admin dashboard render hole notification section o thik thakbe */
+const __origRenderAdminDashboardData7 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData7();
+    try {
+        ensureNotifStyles();
+        ensureNotifAdminCard();
+        ensureNotifAdminPane();
+        renderNotifAdminList();
+    } catch (e) {}
+};
+
+/* Login / logout hole audience onujayi bell badge thik hobe */
+const __origCheckAuthUIState7 = checkAuthUIState;
+checkAuthUIState = function () {
+    __origCheckAuthUIState7();
+    try { updateNotifBadge(); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   Init
+   --------------------------------------------------------------- */
+function initNotificationSystem() {
+    ensureNotifStyles();
+    ensureNotifBell();
+    ensureNotifAdminCard();
+    ensureNotifAdminPane();
+    updateNotifBadge();
+    renderNotifAdminList();
+    attachNotifListener();
+}
+window.addEventListener("load", function () {
+    setTimeout(initNotificationSystem, 0);
+});
+/* =====================================================================
+   admin-fixes-8.js  -  Notification update (professional design + bug fix)
+   script.js er ekdom shesh e, admin-fixes-7.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ja ja thik hobe:
+   1) Delete e click korle ekhon nijer sundor Delete / Cancel box ashbe
+      (browser er confirm box e button ashto na)
+   2) Popup ekhon chat gpt er moto choto ar sundor (megaphone, phul, bow)
+   3) User popup er cross / OK dile oi notification ar ashbe na
+      (cross na dile abar site e dhukle ashbe)
+   4) Admin e notun "Remind" button + "Reminder" type: dile sobar kache abar popup ashe
+   5) Admin e "Preview Popup" button: publish korar age popup ta kemon dekhabe dekha jabe
+   6) Bell er list ekhon bell er thik niche khole
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Reminder type
+   --------------------------------------------------------------- */
+NOTIF_TYPES.reminder = { en: "Reminder", icon: "fa-clock", pillEn: "REMINDER", pillBn: "রিমাইন্ডার" };
+
+/* ---------------------------------------------------------------
+   1) Styles
+   --------------------------------------------------------------- */
+function ensureNotifStyles8() {
+    if (document.getElementById("notif-styles-v8")) return;
+    const st = document.createElement("style");
+    st.id = "notif-styles-v8";
+    st.textContent = `
+        #np-overlay.open { background: rgba(35, 20, 30, 0.4); backdrop-filter: blur(1.5px); -webkit-backdrop-filter: blur(1.5px); }
+
+        .npv3-card { position: relative; width: min(80vw, 316px); border-radius: 22px; padding: 14px 16px 18px; text-align: center; box-sizing: border-box; overflow: hidden;
+            background: linear-gradient(180deg, #ffffff 0%, #fff6fa 58%, #ffe7f2 100%); border: 1px solid #ffe0ee;
+            box-shadow: 0 18px 44px rgba(120, 20, 70, 0.32); animation: npPop 0.25s ease-out; }
+        .npv3-wave { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 74px; pointer-events: none; }
+        .npv3-fl { position: absolute; pointer-events: none; }
+        .npv3-close { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 50%; border: 1.5px solid #f4a6cb; background: #fff3f8; color: #d81b7a; font-size: 0.78rem; font-weight: 800; cursor: pointer; line-height: 1; padding: 0; z-index: 3; }
+        .npv3-hero { position: relative; width: 112px; height: 86px; margin: 4px auto 6px; display: flex; align-items: center; justify-content: center; }
+        .npv3-hero::before { content: ""; position: absolute; width: 82px; height: 82px; border-radius: 50%; background: radial-gradient(circle at 50% 30%, #ffe6f2 0%, #ffcce1 100%); }
+        .npv3-mega { position: relative; width: 98px; height: auto; }
+        .npv3-ht { position: absolute; pointer-events: none; }
+        .npv3-pill { display: inline-flex; align-items: center; gap: 6px; background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-weight: 800; font-size: 0.6rem; letter-spacing: 0.4px; padding: 6px 12px; border-radius: 999px; box-shadow: 0 5px 12px rgba(216, 27, 122, 0.28); max-width: 100%; box-sizing: border-box; position: relative; z-index: 2; }
+        .npv3-title { font-size: 1.05rem; font-weight: 800; color: #1f2937; margin: 10px 2px 4px; line-height: 1.28; word-break: break-word; position: relative; z-index: 2; }
+        .npv3-title .np-hl { color: #d81b7a; white-space: nowrap; }
+        .npv3-msg { font-size: 0.8rem; color: #4b5563; line-height: 1.5; margin: 0 4px; word-break: break-word; position: relative; z-index: 2; }
+        .npv3-bow { display: flex; align-items: center; gap: 8px; margin: 10px 8px; position: relative; z-index: 2; }
+        .npv3-bow span { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(244,114,182,0), #f6a9cc, rgba(244,114,182,0)); }
+        .npv3-ok { border: none; cursor: pointer; background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-weight: 800; font-size: 0.84rem; padding: 8px 24px; border-radius: 999px; box-shadow: 0 7px 16px rgba(216, 27, 122, 0.35); position: relative; z-index: 3; display: inline-flex; align-items: center; gap: 6px; }
+
+        /* Bell list */
+        #nbp-panel { transform: none !important; left: auto !important; right: 10px; width: min(92vw, 380px); max-height: 70vh; border-radius: 18px; }
+        .nbp-head { padding: 11px 14px; }
+        .nbp-head b { font-size: 0.92rem; }
+        .nbp-item { padding: 10px 6px; }
+        .nbp-ico { width: 38px; height: 38px; }
+        .nbp-title { font-size: 0.86rem; }
+        .nbp-msg { font-size: 0.78rem; }
+
+        /* Custom confirm */
+        #ntf-confirm-overlay { position: fixed; inset: 0; z-index: 100030; background: rgba(15, 23, 42, 0.5); display: none; align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
+        #ntf-confirm-overlay.open { display: flex; }
+        .ntfc-card { width: min(88vw, 340px); background: #fff; border-radius: 20px; padding: 20px 18px 16px; text-align: center; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35); animation: npPop 0.2s ease-out; }
+        .ntfc-ico { width: 52px; height: 52px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; background: #ffe4e6; color: #e11d48; }
+        .ntfc-ico.pink { background: #ffe3f0; color: #d81b7a; }
+        .ntfc-title { font-size: 1.02rem; font-weight: 800; color: #0f172a; }
+        .ntfc-msg { font-size: 0.84rem; color: #64748b; margin: 6px 4px 14px; line-height: 1.5; word-break: break-word; }
+        .ntfc-btns { display: flex; gap: 10px; }
+        .ntfc-btns button { flex: 1; border: none; border-radius: 999px; padding: 11px 8px; font-weight: 800; font-size: 0.88rem; cursor: pointer; }
+        .ntfc-cancel { background: #f1f5f9; color: #334155; }
+        .ntfc-yes { background: #e11d48; color: #fff; }
+        .ntfc-yes.pink { background: linear-gradient(90deg, #d81b7a, #ee4a92); }
+
+        /* Admin row buttons */
+        .ntf-acts .ntf-rem { color: #7c3aed; }
+        .ntf-rem-chip { display: inline-block; background: #ede9fe; color: #6d28d9; font-size: 0.64rem; font-weight: 800; padding: 1px 7px; border-radius: 999px; margin-left: 6px; }
+    `;
+    document.head.appendChild(st);
+}
+
+/* ---------------------------------------------------------------
+   2) Custom confirm box
+   --------------------------------------------------------------- */
+function ntfConfirm(title, message, yesLabel, onYes, tone) {
+    ensureNotifStyles();
+    ensureNotifStyles8();
+    let ov = document.getElementById("ntf-confirm-overlay");
+    if (!ov) {
+        ov = document.createElement("div");
+        ov.id = "ntf-confirm-overlay";
+        document.body.appendChild(ov);
+    }
+    const pink = tone === "pink";
+    ov.innerHTML = `
+        <div class="ntfc-card" role="dialog" aria-modal="true">
+            <div class="ntfc-ico ${pink ? "pink" : ""}"><i class="fa-solid ${pink ? "fa-bell" : "fa-trash-can"}"></i></div>
+            <div class="ntfc-title">${escapeHtmlAttr(title)}</div>
+            <div class="ntfc-msg">${escapeHtmlAttr(message)}</div>
+            <div class="ntfc-btns">
+                <button type="button" class="ntfc-cancel" id="ntfc-cancel">Cancel</button>
+                <button type="button" class="ntfc-yes ${pink ? "pink" : ""}" id="ntfc-yes">${escapeHtmlAttr(yesLabel)}</button>
+            </div>
+        </div>
+    `;
+    ov.classList.add("open");
+    const close = function () { ov.classList.remove("open"); };
+    document.getElementById("ntfc-cancel").addEventListener("click", close);
+    document.getElementById("ntfc-yes").addEventListener("click", function () {
+        close();
+        try { onYes(); } catch (e) {}
+    });
+    ov.onclick = function (e) { if (e.target === ov) close(); };
+}
+
+/* Delete (ager function override) */
+function deleteNotification(id) {
+    const n = getNotifStore().find(function (it) { return it.id === id; });
+    if (!n) return;
+    ntfConfirm("Delete notification?", `"${n.title}" sob user er kach theke muche jabe.`, "Delete", function () {
+        const items = getNotifStore().filter(function (it) { return it.id !== id; });
+        saveNotifItems(items);
+        const editId = document.getElementById("ntf-edit-id");
+        if (editId && editId.value === id) resetNotifForm();
+        showSuccessModal("ডিলিট হয়েছে!", "নোটিফিকেশনটি মুছে ফেলা হয়েছে।", null, true);
+    });
+}
+
+/* ---------------------------------------------------------------
+   3) Reminder
+   --------------------------------------------------------------- */
+function remindNotification(id) {
+    const n = getNotifStore().find(function (it) { return it.id === id; });
+    if (!n) return;
+    if (isNotifExpired(n)) {
+        showSuccessModal("সতর্কতা!", "এই নোটিফিকেশনের মেয়াদ শেষ। আগে Edit করে Expiry Date বদলান, তারপর Remind করুন।", null, true);
+        return;
+    }
+    ntfConfirm("Send reminder?", `"${n.title}" abar sob user er screen e popup hisebe dekhabe.`, "Send Reminder", function () {
+        const now = Date.now();
+        const items = getNotifStore().map(function (it) {
+            return it.id === id
+                ? Object.assign({}, it, { updatedAt: now, remindedAt: now, remindCount: Number(it.remindCount || 0) + 1 })
+                : it;
+        });
+        const pushed = saveNotifItems(items);
+        if (pushed) showSuccessModal("সফল!", "রিমাইন্ডার পাঠানো হয়েছে! ইউজারদের স্ক্রিনে আবার পপআপ দেখাবে।");
+        else showSuccessModal("সতর্কতা!", "Firebase কানেক্ট হয়নি, তাই রিমাইন্ডার শুধু এই ডিভাইসে সেভ হয়েছে।", null, true);
+    }, "pink");
+}
+
+/* Admin list (ager function override): Remind button soho */
+function renderNotifAdminList() {
+    const items = getNotifStore().sort(function (a, b) { return Number(b.createdAt || 0) - Number(a.createdAt || 0); });
+    const activeCount = items.filter(function (n) { return !isNotifExpired(n); }).length;
+
+    const badge = document.getElementById("ntf-cc-badge");
+    if (badge) {
+        badge.innerText = String(activeCount);
+        badge.style.display = activeCount > 0 ? "flex" : "none";
+    }
+    const pill = document.getElementById("ntf-new-pill");
+    if (pill) pill.innerText = `● ${activeCount} New`;
+
+    const box = document.getElementById("ntf-list");
+    if (!box) return;
+    const shown = window.__ntfShowAll ? items : items.slice(0, 5);
+
+    if (!shown.length) {
+        box.innerHTML = `<div class="ntf-empty">এখনো কোনো নোটিফিকেশন নেই। উপরের ফর্ম থেকে প্রথম নোটিফিকেশন পাবলিশ করুন।</div>`;
+        return;
+    }
+
+    box.innerHTML = shown.map(function (n) {
+        const t = NOTIF_TYPES[n.type] || NOTIF_TYPES.general;
+        const expired = isNotifExpired(n);
+        const remChip = n.remindCount ? `<span class="ntf-rem-chip">Reminded ${Number(n.remindCount)}x</span>` : "";
+        return `
+            <div class="ntf-row">
+                <div class="ntf-row-ico"><i class="fa-solid ${t.icon}"></i></div>
+                <div class="ntf-row-main">
+                    <b>${escapeHtmlAttr(n.title)}${remChip}</b>
+                    <span>${escapeHtmlAttr(n.message)}</span>
+                    <small>${escapeHtmlAttr(notifAdminDate(n.updatedAt || n.createdAt))} · ${escapeHtmlAttr(NOTIF_AUDIENCES[n.audience] || "All Users")}${n.expiry ? ` · Expires ${escapeHtmlAttr(n.expiry)}` : ""}</small>
+                    <div class="ntf-acts">
+                        <button type="button" class="ntf-edit" data-act="edit" data-id="${escapeHtmlAttr(n.id)}"><i class="fa-solid fa-pen"></i> Edit</button>
+                        <button type="button" class="ntf-rem" data-act="rem" data-id="${escapeHtmlAttr(n.id)}"><i class="fa-solid fa-bell"></i> Remind</button>
+                        <button type="button" class="ntf-del" data-act="del" data-id="${escapeHtmlAttr(n.id)}"><i class="fa-regular fa-trash-can"></i> Delete</button>
+                    </div>
+                </div>
+                <span class="ntf-st ${expired ? "exp" : "pub"}">${expired ? "Expired" : "Published"}</span>
+            </div>`;
+    }).join("");
+
+    box.querySelectorAll("button[data-act]").forEach(function (b) {
+        b.addEventListener("click", function () {
+            const id = b.getAttribute("data-id");
+            const act = b.getAttribute("data-act");
+            if (act === "edit") editNotification(id);
+            else if (act === "rem") remindNotification(id);
+            else deleteNotification(id);
+        });
+    });
+}
+
+/* Admin form e Reminder option + Preview Popup button */
+function addNotifAdminExtras() {
+    const typeSel = document.getElementById("ntf-type");
+    if (typeSel && !typeSel.querySelector('option[value="reminder"]')) {
+        const opt = document.createElement("option");
+        opt.value = "reminder";
+        opt.textContent = NOTIF_TYPES.reminder.en;
+        typeSel.appendChild(opt);
+    }
+    const pubBtn = document.getElementById("ntf-publish-btn");
+    if (pubBtn && !document.getElementById("ntf-popup-preview")) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.id = "ntf-popup-preview";
+        b.className = "ntf-cancel";
+        b.style.display = "block";
+        b.innerHTML = `<i class="fa-regular fa-eye"></i> Preview Popup`;
+        b.addEventListener("click", function () {
+            const get = function (id) { const el = document.getElementById(id); return el ? el.value : ""; };
+            showNotificationPopup({
+                id: "preview", __preview: true,
+                type: get("ntf-type") || "general",
+                title: get("ntf-title").trim() || "Special Discount for You!",
+                message: get("ntf-message").trim() || "Get up to 50% OFF on selected Korean beauty products. Shop now and glow more!",
+                updatedAt: Date.now(), createdAt: Date.now()
+            });
+        });
+        pubBtn.insertAdjacentElement("afterend", b);
+    }
+}
+
+const __origEnsureNotifAdminPane8 = ensureNotifAdminPane;
+ensureNotifAdminPane = function () {
+    __origEnsureNotifAdminPane8();
+    try { addNotifAdminExtras(); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   4) Popup (ager function override) - choto, professional
+   --------------------------------------------------------------- */
+function npBlossomSvg(size, rot, uid) {
+    const p = "M0 0 C-22 -10 -24 -38 -9 -46 L0 -39 L9 -46 C24 -38 22 -10 0 0 Z";
+    const petals = [0, 72, 144, 216, 288].map(function (a) { return `<path d="${p}" transform="rotate(${a})"/>`; }).join("");
+    return `
+        <svg viewBox="-52 -52 104 104" width="${size}" height="${size}" style="transform:rotate(${rot}deg);" xmlns="http://www.w3.org/2000/svg">
+            <defs><radialGradient id="npv3-pet-${uid}" cx="50%" cy="85%" r="80%"><stop offset="0" stop-color="#ff9ec7"/><stop offset="0.55" stop-color="#ffc8de"/><stop offset="1" stop-color="#fff0f6"/></radialGradient></defs>
+            <g fill="url(#npv3-pet-${uid})" stroke="#f7a8c8" stroke-width="0.8">${petals}</g>
+            <circle r="6" fill="#e0457f"/>
+            <g stroke="#d6336c" stroke-width="1.4" stroke-linecap="round"><path d="M0 0L-3 -13"/><path d="M0 0L6 -12"/><path d="M0 0L12 -3"/><path d="M0 0L9 9"/><path d="M0 0L-8 10"/><path d="M0 0L-13 -1"/></g>
+            <g fill="#f6a93b"><circle cx="-3" cy="-13" r="2"/><circle cx="6" cy="-12" r="2"/><circle cx="12" cy="-3" r="2"/><circle cx="9" cy="9" r="2"/><circle cx="-8" cy="10" r="2"/><circle cx="-13" cy="-1" r="2"/></g>
+        </svg>`;
+}
+
+function npHeartSvg(size, color) {
+    return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="${color}" xmlns="http://www.w3.org/2000/svg"><path d="M12 21s-7.6-4.8-9.6-9.7C1 7.9 2.9 4.6 6.2 4.6c2 0 3.5 1.1 4.3 2.4h3c.8-1.3 2.3-2.4 4.3-2.4 3.3 0 5.2 3.3 3.8 6.7C19.6 16.2 12 21 12 21z"/></svg>`;
+}
+
+const NP_MEGAPHONE_SVG = `
+<svg class="npv3-mega" viewBox="0 0 160 120" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <linearGradient id="npv3-mgb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ffe0ee"/></linearGradient>
+        <linearGradient id="npv3-mgp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0488f"/><stop offset="1" stop-color="#c2125f"/></linearGradient>
+    </defs>
+    <g transform="rotate(-16 80 64)">
+        <rect x="50" y="70" width="17" height="30" rx="7" fill="url(#npv3-mgp)"/>
+        <rect x="53" y="73" width="4" height="22" rx="2" fill="#ff9cc8" opacity=".8"/>
+        <path d="M30 46 Q30 40 36 40 L46 40 L46 82 L36 82 Q30 82 30 76 Z" fill="url(#npv3-mgp)"/>
+        <path d="M46 42 L104 14 Q112 11 112 21 L112 100 Q112 110 104 107 L46 80 Z" fill="url(#npv3-mgb)" stroke="#f9c0da" stroke-width="1.5"/>
+        <path d="M60 40 L60 83" stroke="#f472b6" stroke-width="5" stroke-linecap="round"/>
+        <path d="M74 33 L74 90" stroke="#f9a8d4" stroke-width="3" stroke-linecap="round" opacity=".7"/>
+        <ellipse cx="112" cy="60" rx="15" ry="42" fill="url(#npv3-mgp)"/>
+        <ellipse cx="112" cy="60" rx="10.5" ry="35" fill="#fff0f7"/>
+        <ellipse cx="110" cy="60" rx="6" ry="26" fill="#ffd0e5"/>
+    </g>
+    <path d="M126 18 L136 8" stroke="#d81b7a" stroke-width="5" stroke-linecap="round"/>
+    <path d="M134 34 L148 30" stroke="#d81b7a" stroke-width="5" stroke-linecap="round"/>
+    <path d="M130 50 L143 54" stroke="#d81b7a" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+
+const NP_BOW_SVG = `
+<svg viewBox="0 0 60 30" width="26" height="13" xmlns="http://www.w3.org/2000/svg">
+    <g fill="none" stroke="#e0197d" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M30 15 C22 3 8 2 8 11 C8 20 22 19 30 15 Z"/><path d="M30 15 C38 3 52 2 52 11 C52 20 38 19 30 15 Z"/>
+        <path d="M30 15 L22 28"/><path d="M30 15 L38 28"/><circle cx="30" cy="15" r="3" fill="#fff0f7"/>
+    </g>
+</svg>`;
+
+function showNotificationPopup(n) {
+    if (!n) return;
+    ensureNotifStyles();
+    ensureNotifStyles8();
+    ensureNotifPopup();
+
+    const t = NOTIF_TYPES[n.type] || NOTIF_TYPES.general;
+    const isReminderVersion = n.remindedAt && Number(n.remindedAt) === Number(n.updatedAt);
+    const pillText = isReminderVersion ? ntLang("REMINDER", "রিমাইন্ডার") : ntLang(t.pillEn, t.pillBn);
+
+    const ov = document.getElementById("np-overlay");
+    ov.innerHTML = `
+        <div class="npv3-card" role="dialog" aria-modal="true">
+            <svg class="npv3-wave" viewBox="0 0 320 74" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+                <defs><linearGradient id="npv3-wv" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffc6de"/><stop offset="1" stop-color="#ffd9ea"/></linearGradient></defs>
+                <path d="M0 44 C60 14 120 62 190 40 C240 24 285 12 320 30 L320 74 L0 74 Z" fill="url(#npv3-wv)" opacity="0.75"/>
+            </svg>
+            <span class="npv3-fl" style="left:-18px; bottom:-14px;">${npBlossomSvg(70, -12, "a")}</span>
+            <span class="npv3-fl" style="left:34px; bottom:-18px;">${npBlossomSvg(40, 20, "b")}</span>
+            <span class="npv3-fl" style="right:-16px; bottom:-12px;">${npBlossomSvg(66, 14, "c")}</span>
+            <span class="npv3-fl" style="right:40px; bottom:-14px;">${npBlossomSvg(34, -18, "d")}</span>
+
+            <button type="button" class="npv3-close" id="np-close-btn" aria-label="Close">✕</button>
+
+            <div class="npv3-hero">
+                ${NP_MEGAPHONE_SVG}
+                <span class="npv3-ht" style="left:-20px; top:14px;">${npHeartSvg(13, "#f472b6")}</span>
+                <span class="npv3-ht" style="right:-18px; top:4px;">${npHeartSvg(11, "#f9a8d4")}</span>
+                <span class="npv3-ht" style="right:-6px; bottom:6px;">${npHeartSvg(8, "#f9a8d4")}</span>
+            </div>
+
+            <div class="npv3-pill">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="#fff" xmlns="http://www.w3.org/2000/svg"><path d="M12 2a6 6 0 00-6 6v3.6L4.3 15.3a1 1 0 00.9 1.4h13.6a1 1 0 00.9-1.4L18 11.6V8a6 6 0 00-6-6zm-2.5 17a2.5 2.5 0 005 0h-5z"/></svg>
+                ${escapeHtmlAttr(pillText)}
+            </div>
+            <h3 class="npv3-title">${buildPopupTitleHtml(n.title)}</h3>
+            <p class="npv3-msg">${notifMsgHtml(n.message)}</p>
+            <div class="npv3-bow"><span></span>${NP_BOW_SVG}<span></span></div>
+            <button type="button" class="npv3-ok" id="np-ok-btn">${escapeHtmlAttr(ntLang("OK", "ঠিক আছে"))}
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+        </div>
+    `;
+    ov.classList.add("open");
+    window.__npCurrent = n;
+
+    const close = function () { closeNotificationPopup(); };
+    document.getElementById("np-close-btn").addEventListener("click", close);
+    document.getElementById("np-ok-btn").addEventListener("click", close);
+}
+
+/* Cross / OK dile tobei "dekha hoyeche" hisebe save hobe */
+function closeNotificationPopup() {
+    const ov = document.getElementById("np-overlay");
+    if (ov) ov.classList.remove("open");
+    const cur = window.__npCurrent;
+    window.__npCurrent = null;
+    if (cur && !cur.__preview) {
+        markNotifRead(cur);
+        const seen = getKeySet("sw_notif_popup_seen");
+        seen.add(notifKey(cur));
+        (window.__npBatch || []).forEach(function (k) { seen.add(k); });
+        saveKeySet("sw_notif_popup_seen", seen);
+    }
+    window.__npBatch = [];
+}
+
+/* Notun / reminder ashle popup (ager function override) */
+function maybeShowNotifPopup() {
+    if (window.__adminSessionActive) return;
+    const seen = getKeySet("sw_notif_popup_seen");
+    const fresh = getVisibleNotifs().filter(function (n) { return !seen.has(notifKey(n)); });
+    if (!fresh.length) return;
+
+    window.__npBatch = fresh.map(notifKey);
+
+    const ov = document.getElementById("np-overlay");
+    const isOpen = ov && ov.classList.contains("open");
+    if (isOpen && window.__npCurrent && notifKey(window.__npCurrent) === notifKey(fresh[0])) return;
+
+    showNotificationPopup(fresh[0]);
+}
+
+/* ---------------------------------------------------------------
+   5) Bell list ta bell er thik niche khole
+   --------------------------------------------------------------- */
+function openNotifPanel() {
+    ensureNotifStyles();
+    ensureNotifStyles8();
+    ensureNotifPanel();
+    renderNotifPanel();
+
+    const bell = document.getElementById("notif-top-btn");
+    const panel = document.getElementById("nbp-panel");
+    if (bell && panel) {
+        const r = bell.getBoundingClientRect();
+        panel.style.top = `${Math.max(60, Math.round(r.bottom + 8))}px`;
+    }
+    document.getElementById("nbp-overlay").classList.add("open");
+    panel.classList.add("open");
+    markAllNotifsRead();
+}
+
+/* page load er por extra gulo boshano */
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        ensureNotifStyles8();
+        try { ensureNotifAdminPane(); } catch (e) {}
+        try { renderNotifAdminList(); } catch (e) {}
+    }, 80);
+});
