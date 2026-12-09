@@ -9250,3 +9250,676 @@ window.addEventListener("load", function () {
         checkNewOrders();
     }, 120);
 });
+/* =====================================================================
+   admin-fixes-10.js
+   script.js er ekdom shesh e, admin-fixes-9.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ja ja thik / notun hobe:
+   1) Homepage e Bell + Wishlist + Cart thakleo page logo ekdom majkhane thakbe
+   2) Order confirm / cancel popup ar ek pashe sore jabe na
+   3) Checkout page e boro product nam bahire berobe na, page ar doleo na
+   4) Order card e "Invoice" ar "Sticker" button (A4 invoice + 4x6 inch parcel sticker)
+      duto tei QR code thakbe
+   5) QR scan korle shop er logo, nam ar parcel er info dekhabe
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   1) Layout fixes (CSS)
+   --------------------------------------------------------------- */
+(function injectLayoutFixesV10() {
+    if (document.getElementById("layout-fixes-v10")) return;
+    const st = document.createElement("style");
+    st.id = "layout-fixes-v10";
+    st.textContent = `
+        /* page ar dane-bame dole na */
+        body { overflow-x: hidden; }
+
+        /* Header: menu | LOGO (ekdom majkhane) | icons */
+        .glazed-ref-header .header-main { display: grid !important; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 8px; }
+        .glazed-ref-header .header-main > .menu-trigger-btn { justify-self: start; }
+        .glazed-ref-header .header-main > .logo-area { justify-self: center; position: static !important; transform: none !important; margin: 0 auto !important; flex: none !important; text-align: center; }
+        .glazed-ref-header .header-main > .header-actions { justify-self: end; display: flex; align-items: center; gap: 8px; }
+        @media (max-width: 380px) {
+            .glazed-ref-header .header-main > .header-actions { gap: 5px; }
+            .glazed-ref-header .header-action-icon-btn { width: 36px; height: 36px; }
+        }
+
+        /* Checkout: product er nam boro hole 2 line e bhenge jabe, bahire jabe na */
+        #checkout-view, #checkout-view .checkout-shell-card { max-width: 100%; box-sizing: border-box; }
+        #checkout-order-summary-box > div { max-width: 100%; }
+        #checkout-order-summary-box > div > div:nth-child(2) { min-width: 0; flex: 1 1 0; }
+        #checkout-order-summary-box > div > div:nth-child(2) > div:first-child { white-space: normal !important; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; word-break: break-word; text-overflow: clip !important; }
+        #checkout-order-summary-box > div > div:last-child { flex-shrink: 0; }
+        #checkout-order-summary-box img { flex-shrink: 0; }
+    `;
+    document.head.appendChild(st);
+})();
+
+/* ---------------------------------------------------------------
+   2) QR code generator (byte mode, level M, version 1-10)
+   --------------------------------------------------------------- */
+const QRLITE = (function () {
+    const EC_M = {
+        1: [10, [[1, 16]]], 2: [16, [[1, 28]]], 3: [26, [[1, 44]]], 4: [18, [[2, 32]]], 5: [24, [[2, 43]]],
+        6: [16, [[4, 27]]], 7: [18, [[4, 31]]], 8: [22, [[2, 38], [2, 39]]], 9: [22, [[3, 36], [2, 37]]], 10: [26, [[4, 43], [1, 44]]]
+    };
+    const ALIGN = { 1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50] };
+
+    const EXP = new Array(512);
+    const LOG = new Array(256);
+    (function () {
+        let x = 1;
+        for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; }
+        for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+    })();
+    function gfMul(a, b) { return (a === 0 || b === 0) ? 0 : EXP[LOG[a] + LOG[b]]; }
+
+    function rsGenerator(deg) {
+        let poly = [1];
+        for (let i = 0; i < deg; i++) {
+            const next = new Array(poly.length + 1).fill(0);
+            for (let j = 0; j < poly.length; j++) {
+                next[j] ^= poly[j];
+                next[j + 1] ^= gfMul(poly[j], EXP[i]);
+            }
+            poly = next;
+        }
+        return poly;
+    }
+    function rsRemainder(data, ecLen) {
+        const gen = rsGenerator(ecLen);
+        const res = new Array(ecLen).fill(0);
+        data.forEach(function (b) {
+            const factor = b ^ res.shift();
+            res.push(0);
+            for (let i = 0; i < ecLen; i++) res[i] ^= gfMul(gen[i + 1], factor);
+        });
+        return res;
+    }
+    function utf8(str) {
+        if (typeof TextEncoder !== "undefined") return Array.from(new TextEncoder().encode(str));
+        const s = unescape(encodeURIComponent(str));
+        const out = [];
+        for (let i = 0; i < s.length; i++) out.push(s.charCodeAt(i));
+        return out;
+    }
+    function getBit(x, i) { return ((x >>> i) & 1) !== 0; }
+
+    function make(text) {
+        const bytes = utf8(String(text));
+        let version = 0, dataCap = 0, lenBits = 8;
+        for (let v = 1; v <= 10; v++) {
+            const cap = EC_M[v][1].reduce(function (s, g) { return s + g[0] * g[1]; }, 0);
+            const lb = v < 10 ? 8 : 16;
+            if (Math.ceil((4 + lb + bytes.length * 8) / 8) <= cap) { version = v; dataCap = cap; lenBits = lb; break; }
+        }
+        if (!version) throw new Error("QR: text too long");
+        const ecLen = EC_M[version][0];
+        const groups = EC_M[version][1];
+
+        const bits = [];
+        const push = function (val, n) { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+        push(4, 4);
+        push(bytes.length, lenBits);
+        bytes.forEach(function (b) { push(b, 8); });
+        const capBits = dataCap * 8;
+        push(0, Math.min(4, capBits - bits.length));
+        while (bits.length % 8) bits.push(0);
+        for (let pad = 0xEC; bits.length < capBits; pad ^= 0xEC ^ 0x11) push(pad, 8);
+        const data = [];
+        for (let i = 0; i < bits.length; i += 8) {
+            let b = 0;
+            for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+            data.push(b);
+        }
+
+        const blocks = [];
+        let off = 0;
+        groups.forEach(function (g) {
+            for (let c = 0; c < g[0]; c++) {
+                const d = data.slice(off, off + g[1]);
+                off += g[1];
+                blocks.push({ data: d, ec: rsRemainder(d, ecLen) });
+            }
+        });
+        const maxData = Math.max.apply(null, blocks.map(function (b) { return b.data.length; }));
+        const codewords = [];
+        for (let i = 0; i < maxData; i++) blocks.forEach(function (b) { if (i < b.data.length) codewords.push(b.data[i]); });
+        for (let i = 0; i < ecLen; i++) blocks.forEach(function (b) { codewords.push(b.ec[i]); });
+
+        const size = 17 + 4 * version;
+        const modules = [];
+        const isFn = [];
+        for (let y = 0; y < size; y++) { modules.push(new Array(size).fill(false)); isFn.push(new Array(size).fill(false)); }
+        const setFn = function (x, y, dark) {
+            if (x < 0 || y < 0 || x >= size || y >= size) return;
+            modules[y][x] = dark; isFn[y][x] = true;
+        };
+
+        for (let i = 0; i < size; i++) { setFn(6, i, i % 2 === 0); setFn(i, 6, i % 2 === 0); }
+        const finder = function (cx, cy) {
+            for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+                const dist = Math.max(Math.abs(dx), Math.abs(dy));
+                setFn(cx + dx, cy + dy, dist !== 2 && dist !== 4);
+            }
+        };
+        finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+        const pos = ALIGN[version];
+        for (let i = 0; i < pos.length; i++) for (let j = 0; j < pos.length; j++) {
+            if ((i === 0 && j === 0) || (i === 0 && j === pos.length - 1) || (i === pos.length - 1 && j === 0)) continue;
+            for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+                setFn(pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+            }
+        }
+
+        const drawFormat = function (target, mask) {
+            const d = mask;
+            let rem = d;
+            for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+            const fbits = ((d << 10) | rem) ^ 0x5412;
+            const set = function (x, y, dark) { target[y][x] = dark; };
+            for (let i = 0; i <= 5; i++) set(8, i, getBit(fbits, i));
+            set(8, 7, getBit(fbits, 6)); set(8, 8, getBit(fbits, 7)); set(7, 8, getBit(fbits, 8));
+            for (let i = 9; i < 15; i++) set(14 - i, 8, getBit(fbits, i));
+            for (let i = 0; i < 8; i++) set(size - 1 - i, 8, getBit(fbits, i));
+            for (let i = 8; i < 15; i++) set(8, size - 15 + i, getBit(fbits, i));
+            set(8, size - 8, true);
+        };
+        drawFormat(modules, 0);
+        for (let i = 0; i <= 8; i++) { isFn[8][i] = true; isFn[i][8] = true; }
+        for (let i = 0; i < 8; i++) { isFn[8][size - 1 - i] = true; isFn[size - 1 - i][8] = true; }
+        isFn[size - 8][8] = true;
+
+        if (version >= 7) {
+            let rem = version;
+            for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1F25);
+            const vbits = (version << 12) | rem;
+            for (let i = 0; i < 18; i++) {
+                const dark = getBit(vbits, i);
+                const a = size - 11 + (i % 3);
+                const b = Math.floor(i / 3);
+                setFn(a, b, dark); setFn(b, a, dark);
+            }
+        }
+
+        let bi = 0;
+        const totalBits = codewords.length * 8;
+        for (let right = size - 1; right >= 1; right -= 2) {
+            if (right === 6) right = 5;
+            for (let vert = 0; vert < size; vert++) {
+                for (let j = 0; j < 2; j++) {
+                    const x = right - j;
+                    const upward = ((right + 1) & 2) === 0;
+                    const y = upward ? size - 1 - vert : vert;
+                    if (!isFn[y][x] && bi < totalBits) {
+                        modules[y][x] = getBit(codewords[bi >>> 3], 7 - (bi & 7));
+                        bi++;
+                    }
+                }
+            }
+        }
+
+        const maskFn = [
+            function (x, y) { return (x + y) % 2 === 0; },
+            function (x, y) { return y % 2 === 0; },
+            function (x, y) { return x % 3 === 0; },
+            function (x, y) { return (x + y) % 3 === 0; },
+            function (x, y) { return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0; },
+            function (x, y) { return (x * y) % 2 + (x * y) % 3 === 0; },
+            function (x, y) { return ((x * y) % 2 + (x * y) % 3) % 2 === 0; },
+            function (x, y) { return ((x + y) % 2 + (x * y) % 3) % 2 === 0; }
+        ];
+
+        const penalty = function (m) {
+            let score = 0;
+            for (let pass = 0; pass < 2; pass++) {
+                for (let a = 0; a < size; a++) {
+                    let run = 1;
+                    for (let b = 1; b < size; b++) {
+                        const cur = pass === 0 ? m[a][b] : m[b][a];
+                        const prev = pass === 0 ? m[a][b - 1] : m[b - 1][a];
+                        if (cur === prev) { run++; if (run === 5) score += 3; else if (run > 5) score++; } else run = 1;
+                    }
+                    const line = [];
+                    for (let b = 0; b < size; b++) line.push((pass === 0 ? m[a][b] : m[b][a]) ? 1 : 0);
+                    const s = line.join("");
+                    let idx = -1;
+                    while ((idx = s.indexOf("10111010000", idx + 1)) !== -1) score += 40;
+                    idx = -1;
+                    while ((idx = s.indexOf("00001011101", idx + 1)) !== -1) score += 40;
+                }
+            }
+            let dark = 0;
+            for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                if (m[y][x]) dark++;
+                if (x < size - 1 && y < size - 1 && m[y][x] === m[y][x + 1] && m[y][x] === m[y + 1][x] && m[y][x] === m[y + 1][x + 1]) score += 3;
+            }
+            score += Math.floor(Math.abs((dark * 100) / (size * size) - 50) / 5) * 10;
+            return score;
+        };
+
+        let best = null, bestScore = Infinity;
+        for (let mask = 0; mask < 8; mask++) {
+            const m = modules.map(function (r) { return r.slice(); });
+            for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+                if (!isFn[y][x] && maskFn[mask](x, y)) m[y][x] = !m[y][x];
+            }
+            drawFormat(m, mask);
+            const sc = penalty(m);
+            if (sc < bestScore) { bestScore = sc; best = m; }
+        }
+        return { size: size, version: version, modules: best };
+    }
+
+    function toSvg(text, opts) {
+        const o = opts || {};
+        const q = make(text);
+        const quiet = o.quiet === undefined ? 2 : o.quiet;
+        const n = q.size + quiet * 2;
+        let d = "";
+        for (let y = 0; y < q.size; y++) for (let x = 0; x < q.size; x++) {
+            if (q.modules[y][x]) d += "M" + (x + quiet) + " " + (y + quiet) + "h1v1h-1z";
+        }
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + " " + n + '" shape-rendering="crispEdges" style="width:100%;height:100%;display:block;"><rect width="' + n + '" height="' + n + '" fill="#fff"/><path d="' + d + '" fill="#000"/></svg>';
+    }
+
+    return { make: make, toSvg: toSvg };
+})();
+
+/* ---------------------------------------------------------------
+   3) Invoice + Parcel sticker
+   --------------------------------------------------------------- */
+function getPrintBrand() {
+    const cfg = safeJsonParse("sw_config", {});
+    const logoEl = document.getElementById("brand-logo");
+    let site = "";
+    try { site = location.origin + location.pathname.replace(/index\.html$/, ""); } catch (e) {}
+    return {
+        name: cfg.brandName || "Glazed by K-Beauty",
+        logo: cfg.logoUrl || (logoEl ? logoEl.src : ""),
+        phone: String(cfg.phone || "").replace(/[^0-9]/g, ""),
+        site: site
+    };
+}
+
+function prtMoney(n) { return "৳" + Number(n || 0).toLocaleString("en-US"); }
+
+function prtItems(ord) {
+    return (Array.isArray(ord.items) ? ord.items : []).map(function (it) {
+        return { name: it.name || "Product", qty: Math.max(1, Number(it.qty) || 1), price: Number(it.price || 0) };
+    });
+}
+
+function prtTotals(ord) {
+    const items = prtItems(ord);
+    const sub = ord.subtotal !== undefined ? Number(ord.subtotal) : items.reduce(function (s, i) { return s + i.price * i.qty; }, 0);
+    const fee = ord.deliveryFee !== undefined ? Number(ord.deliveryFee) : 0;
+    const total = Number(ord.total || 0) || (sub + fee);
+    return { sub: sub, fee: ord.deliveryFee !== undefined ? fee : Math.max(0, total - sub), total: total };
+}
+
+function prtParcelUrl(ord, brand) {
+    const code = ord.orderCode || String(ord.id);
+    return `${(brand && brand.site) || ""}?parcel=${encodeURIComponent(code)}`;
+}
+
+function prtPhoneShow(raw) {
+    const c = normalizeBdPhone(raw);
+    return c || String(raw || "");
+}
+
+function prtLogoHtml(brand, h) {
+    return brand.logo ? `<img src="${escapeHtmlAttr(brand.logo)}" alt="" style="height:${h}px; width:auto; max-width:100%; object-fit:contain;" onerror="this.style.display='none'">` : "";
+}
+
+function buildInvoicePage(ord, brand) {
+    const items = prtItems(ord);
+    const t = prtTotals(ord);
+    const rows = items.map(function (it, i) {
+        return `<tr><td>${i + 1}</td><td class="l">${escapeHtmlAttr(it.name)}</td><td>${it.qty}</td><td class="r">${prtMoney(it.price)}</td><td class="r">${prtMoney(it.price * it.qty)}</td></tr>`;
+    }).join("") || `<tr><td colspan="5" style="text-align:center; color:#6b7280;">No items</td></tr>`;
+    const name = (typeof getOrderCustomerName === "function" ? getOrderCustomerName(ord) : "") || ord.customerName || "Customer";
+    const addr = [ord.fullAddress, ord.thana, ord.district].filter(Boolean).join(", ");
+    const st = normalizeOrderStatus(ord.status);
+    const qr = QRLITE.toSvg(prtParcelUrl(ord, brand));
+
+    return `
+    <div class="prt-page prt-invoice">
+        <div class="inv-head">
+            <div class="inv-brand">${prtLogoHtml(brand, 46)}<div><b>${escapeHtmlAttr(brand.name)}</b>${brand.phone ? `<span>+${escapeHtmlAttr(brand.phone)}</span>` : ""}</div></div>
+            <div class="inv-title"><b>INVOICE</b><span>#${escapeHtmlAttr(ord.id)}</span><span>${escapeHtmlAttr(formatReadableOrderDate(ord.date))}</span></div>
+        </div>
+        <div class="inv-grid">
+            <div><h5>BILL TO</h5><b>${escapeHtmlAttr(name)}</b><div>${escapeHtmlAttr(prtPhoneShow(ord.phone))}</div><div>${escapeHtmlAttr(addr || "N/A")}</div></div>
+            <div class="inv-right"><h5>PAYMENT</h5><b>Cash on Delivery</b><div>Status: ${escapeHtmlAttr(st)}</div><div>${ord.area === "inside" ? "Inside Dhaka" : (ord.area === "outside" ? "Outside Dhaka" : "")}</div></div>
+        </div>
+        <table class="inv-tbl">
+            <thead><tr><th style="width:28px;">#</th><th class="l">Product</th><th style="width:44px;">Qty</th><th class="r" style="width:76px;">Price</th><th class="r" style="width:84px;">Total</th></tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+        <div class="inv-sum">
+            <div><span>Subtotal</span><span>${prtMoney(t.sub)}</span></div>
+            <div><span>Delivery Charge</span><span>${prtMoney(t.fee)}</span></div>
+            <div class="inv-total"><span>Total (COD)</span><span>${prtMoney(t.total)}</span></div>
+        </div>
+        <div class="inv-foot">
+            <div class="inv-qr">${qr}</div>
+            <div class="inv-note"><b>Scan to view parcel info</b><span>QR scan korle ${escapeHtmlAttr(brand.name)} er logo, nam ar parcel er status dekhabe.</span><span style="margin-top:6px;">Thank you for shopping with ${escapeHtmlAttr(brand.name)} 💗</span></div>
+        </div>
+    </div>`;
+}
+
+function buildStickerPage(ord, brand) {
+    const items = prtItems(ord);
+    const t = prtTotals(ord);
+    const name = (typeof getOrderCustomerName === "function" ? getOrderCustomerName(ord) : "") || ord.customerName || "Customer";
+    const itemsText = items.map(function (i) { return `${i.name} ×${i.qty}`; }).join(", ");
+    const qr = QRLITE.toSvg(prtParcelUrl(ord, brand));
+
+    return `
+    <div class="prt-page prt-sticker">
+        <div class="stk-top">
+            <div class="stk-brand">${prtLogoHtml(brand, 30)}<b>${escapeHtmlAttr(brand.name)}</b></div>
+            <div class="stk-oid">#${escapeHtmlAttr(ord.id)}</div>
+        </div>
+        <div class="stk-to">
+            <h5>TO</h5>
+            <div class="stk-name">${escapeHtmlAttr(name)}</div>
+            <div class="stk-phone">${escapeHtmlAttr(prtPhoneShow(ord.phone))}</div>
+            <div class="stk-addr">${escapeHtmlAttr(ord.fullAddress || "")}</div>
+            <div class="stk-loc">${escapeHtmlAttr([ord.thana, ord.district].filter(Boolean).join(", "))}</div>
+        </div>
+        <div class="stk-cod"><span>COD AMOUNT</span><b>${prtMoney(t.total)}</b></div>
+        <div class="stk-items"><b>Items:</b> ${escapeHtmlAttr(itemsText)}</div>
+        <div class="stk-foot">
+            <div class="stk-qr">${qr}</div>
+            <div class="stk-note"><b>Scan for parcel info</b><span>${escapeHtmlAttr(brand.name)}</span>${brand.phone ? `<span>+${escapeHtmlAttr(brand.phone)}</span>` : ""}</div>
+        </div>
+    </div>`;
+}
+
+function ensurePrintStyles() {
+    if (document.getElementById("prt-styles")) return;
+    const st = document.createElement("style");
+    st.id = "prt-styles";
+    st.textContent = `
+        #prt-overlay { position: fixed; inset: 0; z-index: 100060; background: #d1d5db; overflow: auto; -webkit-overflow-scrolling: touch; font-family: system-ui, 'Noto Sans Bengali', 'Hind Siliguri', sans-serif; color: #111827; display: none; }
+        .prt-bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; background: #0f172a; color: #fff; }
+        .prt-bar b { font-size: 0.86rem; }
+        .prt-bar button { border: none; border-radius: 999px; padding: 9px 16px; font-weight: 800; cursor: pointer; font-size: 0.84rem; }
+        .prt-btn-print { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; }
+        .prt-btn-close { background: #334155; color: #fff; }
+        .prt-hint { text-align: center; font-size: 0.7rem; color: #475569; padding: 8px 12px 0; }
+        .prt-page { background: #fff; margin: 12px auto; box-sizing: border-box; box-shadow: 0 4px 18px rgba(0,0,0,0.2); }
+        .prt-invoice { width: min(190mm, calc(100% - 16px)); padding: 9mm 8mm; font-size: 12px; }
+        .prt-sticker { width: min(94mm, calc(100% - 16px)); height: 142mm; padding: 3mm; border: 1px dashed #9ca3af; font-size: 12px; display: flex; flex-direction: column; overflow: hidden; }
+
+        .inv-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; padding-bottom: 10px; border-bottom: 2px solid #d81b7a; }
+        .inv-brand { display: flex; align-items: center; gap: 10px; }
+        .inv-brand b { display: block; font-size: 1.15em; }
+        .inv-brand span { display: block; color: #6b7280; font-size: 0.9em; }
+        .inv-title { text-align: right; }
+        .inv-title b { display: block; font-size: 1.5em; letter-spacing: 1px; color: #d81b7a; }
+        .inv-title span { display: block; color: #374151; font-size: 0.95em; }
+        .inv-grid { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0; }
+        .inv-grid > div { flex: 1; line-height: 1.5; }
+        .inv-grid h5 { margin: 0 0 3px; font-size: 0.8em; letter-spacing: 1px; color: #6b7280; }
+        .inv-right { text-align: right; }
+        .inv-tbl { width: 100%; border-collapse: collapse; margin-top: 4px; }
+        .inv-tbl th { background: #fdf2f8; color: #9d174d; font-size: 0.85em; padding: 7px 6px; text-align: center; border-bottom: 1px solid #fbcfe8; }
+        .inv-tbl td { padding: 7px 6px; text-align: center; border-bottom: 1px solid #f3f4f6; vertical-align: top; }
+        .inv-tbl .l { text-align: left; }
+        .inv-tbl .r { text-align: right; }
+        .inv-sum { width: 62%; margin: 12px 0 0 auto; }
+        .inv-sum > div { display: flex; justify-content: space-between; padding: 4px 0; color: #374151; }
+        .inv-sum .inv-total { border-top: 2px solid #111827; margin-top: 4px; padding-top: 7px; font-weight: 800; font-size: 1.15em; color: #be185d; }
+        .inv-foot { display: flex; gap: 14px; align-items: center; margin-top: 18px; padding-top: 12px; border-top: 1px dashed #d1d5db; }
+        .inv-qr { width: 30mm; height: 30mm; flex-shrink: 0; border: 1px solid #e5e7eb; }
+        .inv-note b { display: block; font-size: 1em; }
+        .inv-note span { display: block; color: #6b7280; font-size: 0.9em; line-height: 1.45; margin-top: 2px; }
+
+        .stk-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111827; padding-bottom: 5px; }
+        .stk-brand { display: flex; align-items: center; gap: 6px; min-width: 0; }
+        .stk-brand b { font-size: 0.95em; }
+        .stk-oid { font-weight: 800; font-size: 1.05em; }
+        .stk-to { padding: 8px 0 4px; flex: 1; min-height: 0; }
+        .stk-to h5 { margin: 0 0 2px; font-size: 0.8em; letter-spacing: 1px; color: #6b7280; }
+        .stk-name { font-size: 1.45em; font-weight: 800; line-height: 1.2; word-break: break-word; }
+        .stk-phone { font-size: 1.35em; font-weight: 800; margin: 3px 0; letter-spacing: 0.5px; }
+        .stk-addr { font-size: 1.1em; line-height: 1.4; word-break: break-word; }
+        .stk-loc { font-size: 1.05em; font-weight: 700; margin-top: 4px; }
+        .stk-cod { display: flex; justify-content: space-between; align-items: center; border: 2px solid #111827; border-radius: 6px; padding: 6px 10px; margin: 6px 0; }
+        .stk-cod span { font-size: 0.85em; font-weight: 700; letter-spacing: 0.5px; }
+        .stk-cod b { font-size: 1.7em; }
+        .stk-items { font-size: 0.85em; color: #374151; line-height: 1.35; max-height: 3.4em; overflow: hidden; }
+        .stk-foot { display: flex; align-items: center; gap: 10px; border-top: 1px dashed #9ca3af; margin-top: 6px; padding-top: 6px; }
+        .stk-qr { width: 28mm; height: 28mm; flex-shrink: 0; }
+        .stk-note b { display: block; font-size: 0.95em; }
+        .stk-note span { display: block; font-size: 0.82em; color: #4b5563; margin-top: 2px; }
+
+        @media print {
+            body.prt-open > *:not(#prt-overlay) { display: none !important; }
+            body.prt-open { overflow: visible !important; background: #fff !important; }
+            #prt-overlay { position: static !important; background: #fff !important; overflow: visible !important; }
+            .prt-bar, .prt-hint { display: none !important; }
+            .prt-page { margin: 0 !important; box-shadow: none !important; width: auto !important; }
+            .prt-invoice { padding: 0 !important; page-break-after: always; break-after: page; }
+            .prt-sticker { border: none !important; padding: 0 !important; page-break-after: always; break-after: page; }
+            .prt-page:last-child { page-break-after: auto; break-after: auto; }
+        }
+    `;
+    document.head.appendChild(st);
+}
+
+function openPrintOverlay(orders, mode) {
+    if (!orders || !orders.length) return;
+    ensurePrintStyles();
+    const brand = getPrintBrand();
+    const isSticker = mode === "sticker";
+    const pages = orders.map(function (o) {
+        return isSticker ? buildStickerPage(o, brand) : buildInvoicePage(o, brand);
+    }).join("");
+
+    let pageStyle = document.getElementById("prt-page-style");
+    if (!pageStyle) {
+        pageStyle = document.createElement("style");
+        pageStyle.id = "prt-page-style";
+        document.head.appendChild(pageStyle);
+    }
+    pageStyle.textContent = isSticker ? "@page { size: 100mm 150mm; margin: 3mm; }" : "@page { size: A4; margin: 10mm; }";
+
+    let ov = document.getElementById("prt-overlay");
+    if (!ov) {
+        ov = document.createElement("div");
+        ov.id = "prt-overlay";
+        document.body.appendChild(ov);
+    }
+    ov.innerHTML = `
+        <div class="prt-bar">
+            <button type="button" class="prt-btn-close" id="prt-close">✕ Close</button>
+            <b>${isSticker ? "Parcel Sticker" : "Invoice"} (${orders.length})</b>
+            <button type="button" class="prt-btn-print" id="prt-print">🖨 Print</button>
+        </div>
+        <div class="prt-hint">Print dialog e "Save as PDF" dile PDF file hobe.</div>
+        ${pages}
+    `;
+    ov.style.display = "block";
+    document.body.classList.add("prt-open");
+    ov.scrollTop = 0;
+
+    document.getElementById("prt-close").addEventListener("click", closePrintOverlay);
+    document.getElementById("prt-print").addEventListener("click", function () { window.print(); });
+}
+
+function closePrintOverlay() {
+    const ov = document.getElementById("prt-overlay");
+    if (ov) ov.style.display = "none";
+    document.body.classList.remove("prt-open");
+}
+
+function printOrderDocument(orderId, mode) {
+    const orders = safeJsonParse("sw_orders", []);
+    const ord = (Array.isArray(orders) ? orders : []).find(function (o) { return String(o.id) === String(orderId); });
+    if (!ord) {
+        showSuccessModal("ত্রুটি!", "অর্ডারটি খুঁজে পাওয়া যায়নি।", null, true);
+        return;
+    }
+    openPrintOverlay([ord], mode === "sticker" ? "sticker" : "invoice");
+}
+
+function printOrderDocuments(orderIds, mode) {
+    const orders = safeJsonParse("sw_orders", []);
+    const list = (Array.isArray(orders) ? orders : []).filter(function (o) { return orderIds.map(String).indexOf(String(o.id)) > -1; });
+    openPrintOverlay(list, mode === "sticker" ? "sticker" : "invoice");
+}
+
+/* Ekshathe sob Approved order er sticker (console ba pore button e lagano jabe) */
+function printApprovedStickers() {
+    const orders = safeJsonParse("sw_orders", []);
+    const ids = (Array.isArray(orders) ? orders : []).filter(function (o) { return normalizeOrderStatus(o.status) === "Approved"; }).map(function (o) { return o.id; });
+    if (!ids.length) {
+        showSuccessModal("সতর্কতা!", "কোনো Approved অর্ডার নেই।", null, true);
+        return;
+    }
+    printOrderDocuments(ids, "sticker");
+}
+
+/* ---------------------------------------------------------------
+   4) QR scan korle ja dekhabe (?parcel=...)
+   --------------------------------------------------------------- */
+function ensureParcelStyles() {
+    if (document.getElementById("pl-styles")) return;
+    const st = document.createElement("style");
+    st.id = "pl-styles";
+    st.textContent = `
+        #pl-overlay { position: fixed; inset: 0; z-index: 100070; overflow-y: auto; background: linear-gradient(180deg, #fff0f6 0%, #ffe3f0 100%); font-family: system-ui, 'Noto Sans Bengali', 'Hind Siliguri', sans-serif; display: flex; justify-content: center; padding: 16px; box-sizing: border-box; }
+        .pl-card { width: min(100%, 420px); margin: auto; background: #fff; border-radius: 24px; overflow: hidden; box-shadow: 0 18px 44px rgba(120, 20, 70, 0.22); border: 1px solid #fbcfe8; }
+        .pl-head { background: linear-gradient(135deg, #3b0f2b, #6d1a4d); padding: 18px 16px 16px; text-align: center; }
+        .pl-logo { display: inline-flex; align-items: center; justify-content: center; background: #fff; border-radius: 16px; padding: 8px 16px; min-height: 52px; }
+        .pl-logo img { height: 40px; width: auto; max-width: 180px; object-fit: contain; }
+        .pl-brand { color: #fff; font-weight: 800; margin-top: 8px; font-size: 1rem; }
+        .pl-body { padding: 16px; }
+        .pl-title { font-size: 0.7rem; font-weight: 800; letter-spacing: 1px; color: #9d174d; text-align: center; }
+        .pl-oid { text-align: center; font-size: 1.35rem; font-weight: 800; color: #1f2937; margin-top: 4px; }
+        .pl-st { display: block; width: max-content; margin: 8px auto 0; padding: 5px 14px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; }
+        .pl-box { margin-top: 14px; background: #fff7fb; border: 1px solid #fbcfe8; border-radius: 16px; padding: 12px 14px; font-size: 0.86rem; color: #475569; line-height: 1.7; }
+        .pl-box b { color: #0f172a; }
+        .pl-row { display: flex; justify-content: space-between; gap: 10px; }
+        .pl-items { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #f9a8d4; }
+        .pl-cod { margin-top: 12px; text-align: center; background: #fdf2f8; border-radius: 16px; padding: 12px; }
+        .pl-cod span { display: block; font-size: 0.72rem; color: #9d174d; font-weight: 800; letter-spacing: 0.6px; }
+        .pl-cod b { font-size: 1.8rem; color: #be185d; }
+        .pl-btns { display: flex; gap: 8px; margin-top: 14px; }
+        .pl-btns a, .pl-btns button { flex: 1; text-align: center; text-decoration: none; border: none; border-radius: 999px; padding: 11px 6px; font-weight: 800; font-size: 0.84rem; cursor: pointer; }
+        .pl-call { background: #0284c7; color: #fff; }
+        .pl-wa { background: #22c55e; color: #fff; }
+        .pl-shop { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; }
+        .pl-load { text-align: center; padding: 34px 10px; color: #64748b; font-size: 0.9rem; }
+        .pl-foot { text-align: center; font-size: 0.72rem; color: #94a3b8; padding: 0 0 14px; }
+    `;
+    document.head.appendChild(st);
+}
+
+function findParcelOrder(code) {
+    const orders = safeJsonParse("sw_orders", []);
+    return (Array.isArray(orders) ? orders : []).find(function (o) {
+        return o && (String(o.orderCode || "") === code || String(o.id) === code);
+    });
+}
+
+function renderParcelLanding(ord, notFound) {
+    const ov = document.getElementById("pl-overlay");
+    if (!ov) return;
+    const brand = getPrintBrand();
+    const head = `
+        <div class="pl-head">
+            <div class="pl-logo">${brand.logo ? `<img src="${escapeHtmlAttr(brand.logo)}" alt="" onerror="this.style.display='none'">` : `<b style="color:#6d1a4d;">${escapeHtmlAttr(brand.name)}</b>`}</div>
+            <div class="pl-brand">${escapeHtmlAttr(brand.name)}</div>
+        </div>`;
+    const closeFn = "closeParcelLanding()";
+    const shopBtns = `
+        <div class="pl-btns">
+            ${brand.phone ? `<a class="pl-call" href="tel:+${escapeHtmlAttr(brand.phone)}">📞 Call Shop</a><a class="pl-wa" href="https://wa.me/${escapeHtmlAttr(brand.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ""}
+            <button type="button" class="pl-shop" onclick="${closeFn}">Visit Shop</button>
+        </div>`;
+
+    if (!ord) {
+        ov.innerHTML = `<div class="pl-card">${head}<div class="pl-body">
+            <div class="${notFound ? "pl-box" : "pl-load"}" style="${notFound ? "text-align:center;" : ""}">${notFound ? "এই QR কোডের কোনো parcel খুঁজে পাওয়া যায়নি। অনুগ্রহ করে দোকানে যোগাযোগ করুন।" : "Parcel info load hocche…"}</div>
+            ${notFound ? shopBtns : ""}</div></div>`;
+        return;
+    }
+
+    const st = normalizeOrderStatus(ord.status);
+    const stStyle = { Pending: "background:#fff7ed;color:#c2410c;", Approved: "background:#eff6ff;color:#1d4ed8;", Delivered: "background:#f0fdf4;color:#15803d;", Rejected: "background:#fef2f2;color:#b91c1c;" }[st];
+    const t = prtTotals(ord);
+    const items = prtItems(ord).map(function (i) { return `<div>• ${escapeHtmlAttr(i.name)} ×${i.qty}</div>`; }).join("");
+    const name = (typeof getOrderCustomerName === "function" ? getOrderCustomerName(ord) : "") || ord.customerName || "Customer";
+    const ph = normalizeBdPhone(ord.phone);
+    const maskedPhone = ph.length >= 7 ? `${ph.slice(0, 3)}••••${ph.slice(-3)}` : "";
+
+    ov.innerHTML = `<div class="pl-card">${head}<div class="pl-body">
+        <div class="pl-title">PARCEL INFORMATION</div>
+        <div class="pl-oid">Order #${escapeHtmlAttr(ord.id)}</div>
+        <span class="pl-st" style="${stStyle}">${escapeHtmlAttr(st)}</span>
+        <div class="pl-box">
+            <div class="pl-row"><span>Customer</span><b>${escapeHtmlAttr(name)}</b></div>
+            ${maskedPhone ? `<div class="pl-row"><span>Phone</span><b>${escapeHtmlAttr(maskedPhone)}</b></div>` : ""}
+            <div class="pl-row"><span>Deliver to</span><b>${escapeHtmlAttr([ord.thana, ord.district].filter(Boolean).join(", ") || "N/A")}</b></div>
+            <div class="pl-row"><span>Order date</span><b>${escapeHtmlAttr(formatReadableOrderDate(ord.date))}</b></div>
+            <div class="pl-items"><b>Products</b>${items}</div>
+        </div>
+        <div class="pl-cod"><span>CASH ON DELIVERY</span><b>${prtMoney(t.total)}</b></div>
+        ${shopBtns}
+    </div><div class="pl-foot">© ${escapeHtmlAttr(brand.name)}</div></div>`;
+}
+
+function closeParcelLanding() {
+    const ov = document.getElementById("pl-overlay");
+    if (ov) ov.remove();
+    try {
+        const url = new URL(location.href);
+        url.searchParams.delete("parcel");
+        history.replaceState(null, "", url.pathname + (url.search || "") + url.hash);
+    } catch (e) {}
+}
+
+function initParcelLanding() {
+    let code = "";
+    try { code = new URLSearchParams(location.search).get("parcel") || ""; } catch (e) {}
+    if (!code) return;
+    ensureParcelStyles();
+
+    const ov = document.createElement("div");
+    ov.id = "pl-overlay";
+    document.body.appendChild(ov);
+    renderParcelLanding(null, false);
+
+    let tries = 0;
+    const attempt = function () {
+        const ord = findParcelOrder(code);
+        if (ord) {
+            renderParcelLanding(ord, false);
+            return true;
+        }
+        return false;
+    };
+    if (attempt()) {
+        window.addEventListener("firebase:synced", attempt);
+        return;
+    }
+    window.addEventListener("firebase:synced", function () { attempt(); });
+    const timer = setInterval(function () {
+        tries++;
+        if (attempt()) { clearInterval(timer); return; }
+        if (tries >= 30) {
+            clearInterval(timer);
+            if (!findParcelOrder(code)) renderParcelLanding(null, true);
+        }
+    }, 500);
+}
+
+window.addEventListener("load", function () {
+    setTimeout(initParcelLanding, 60);
+});
