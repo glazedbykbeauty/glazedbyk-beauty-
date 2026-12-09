@@ -9923,3 +9923,902 @@ function initParcelLanding() {
 window.addEventListener("load", function () {
     setTimeout(initParcelLanding, 60);
 });
+/* =====================================================================
+   admin-fixes-11.js  -  Visitor Analytics + Website Maintenance Mode
+   script.js er ekdom shesh e, admin-fixes-10.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ja ja hobe:
+   1) Admin > Management Center e "Analytics" card:
+      koto visitor, koto page view, ekhon koto jon online, gore koto khon thake,
+      traffic graph (ghonta onujayi), kon page beshi dekhe, kon product koto jon dekhse
+   2) Admin > "Maintenance" card: site shamoyikvabe bondho kore sundor
+      "We'll Be Back Soon!" page dekhano (apnar logo shoho).
+      Admin panel e login kore kaj kora jabe.
+   Sob data Firebase e live save hoy.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Common helpers
+   --------------------------------------------------------------- */
+function anNum(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+
+/* Bangladesh time (UTC+6) onujayi tarikh ar ghonta */
+function anDateKey(ts) { return new Date((ts || Date.now()) + 6 * 3600 * 1000).toISOString().slice(0, 10); }
+function anHour(ts) { return new Date((ts || Date.now()) + 6 * 3600 * 1000).getUTCHours(); }
+function anHourLabel(h) { const hh = h % 12 === 0 ? 12 : h % 12; return `${hh} ${h < 12 ? "AM" : "PM"}`; }
+function anDayLabel(key) {
+    const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const p = String(key).split("-");
+    return `${m[Number(p[1]) - 1] || ""} ${Number(p[2])}`;
+}
+function anFmt(n) { return Number(n || 0).toLocaleString("en-US"); }
+
+function anIsAdminDevice() {
+    try { return window.__adminSessionActive || localStorage.getItem("sw_admin_device") === "1"; } catch (e) { return false; }
+}
+
+/* admin panel khulle ei device ke "admin device" dhora hobe, jate admin er nijer visit gona na hoy */
+const __origOpenInlineAdmin11 = openInlineAdmin;
+openInlineAdmin = function () {
+    try { localStorage.setItem("sw_admin_device", "1"); } catch (e) {}
+    __origOpenInlineAdmin11();
+};
+
+/* ---------------------------------------------------------------
+   1) Visitor side: tracking
+   --------------------------------------------------------------- */
+window.__anQueue = window.__anQueue || [];
+window.__anSession = { started: false, lastBeat: 0 };
+
+function anQueue(entry) {
+    window.__anQueue.push(entry);
+    anFlush();
+}
+
+function anFlush() {
+    if (!window.__anQueue.length) return;
+    if (!(typeof firebaseInitialized !== "undefined" && firebaseInitialized && firebaseDb && window.firebase && window.firebase.database)) return;
+
+    const inc = function (n) { return window.firebase.database.ServerValue.increment(n); };
+    const byDate = {};
+    window.__anQueue.splice(0).forEach(function (e) {
+        const bucket = byDate[e.dateKey] = byDate[e.dateKey] || { counts: {}, sets: {} };
+        Object.keys(e.counts || {}).forEach(function (p) { bucket.counts[p] = (bucket.counts[p] || 0) + e.counts[p]; });
+        Object.keys(e.sets || {}).forEach(function (p) { bucket.sets[p] = e.sets[p]; });
+    });
+
+    Object.keys(byDate).forEach(function (dk) {
+        const upd = {};
+        Object.keys(byDate[dk].counts).forEach(function (p) { upd[p] = inc(byDate[dk].counts[p]); });
+        Object.keys(byDate[dk].sets).forEach(function (p) { upd[p] = byDate[dk].sets[p]; });
+        try {
+            firebaseDb.ref(`store_sync/analytics/days/${dk}`).update(upd).catch(function () {});
+        } catch (e) {}
+    });
+}
+setInterval(anFlush, 2500);
+
+const AN_PAGE_BY_VIEW = {
+    "shop-view": "home",
+    "product-details-view": "product",
+    "categories-view": "categories",
+    "brand-view": "brands",
+    "account-view": "account",
+    "checkout-view": "checkout"
+};
+
+function anTrackPage(pageKey) {
+    if (!pageKey || anIsAdminDevice()) return;
+    const now = Date.now();
+    if (window.__anLastPage === pageKey && now - (window.__anLastPageAt || 0) < 800) return;
+    window.__anLastPage = pageKey;
+    window.__anLastPageAt = now;
+    const counts = { pv: 1 };
+    counts[`pages/${pageKey}`] = 1;
+    counts[`hpv/${anHour(now)}`] = 1;
+    anQueue({ dateKey: anDateKey(now), counts: counts, sets: {} });
+}
+
+function anTrackProduct(prod) {
+    if (!prod || prod.id === undefined || anIsAdminDevice()) return;
+    const now = Date.now();
+    const dk = anDateKey(now);
+    const counts = {};
+    const sets = {};
+    counts[`products/${prod.id}/views`] = 1;
+    sets[`products/${prod.id}/name`] = String(prod.name || "").slice(0, 120);
+
+    /* ekoi browser theke din e ekbar "viewer" gona */
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem("sw_an_prod_" + dk) || "{}"); } catch (e) {}
+    if (!seen[prod.id]) {
+        seen[prod.id] = 1;
+        counts[`products/${prod.id}/viewers`] = 1;
+        try {
+            localStorage.setItem("sw_an_prod_" + dk, JSON.stringify(seen));
+            const old = "sw_an_prod_" + anDateKey(now - 2 * 86400000);
+            localStorage.removeItem(old);
+        } catch (e) {}
+    }
+    anQueue({ dateKey: dk, counts: counts, sets: sets });
+}
+
+/* Visitor, session, ghonta, thaka-r somoy */
+function anHeartbeat(isFinal) {
+    if (anIsAdminDevice()) return;
+    const now = Date.now();
+    const dk = anDateKey(now);
+    const hh = anHour(now);
+    const counts = {};
+    const sess = window.__anSession;
+
+    if (!sess.started) {
+        sess.started = true;
+        sess.lastBeat = now;
+        counts["sessions"] = 1;
+    }
+    let lastDay = "";
+    try { lastDay = localStorage.getItem("sw_an_day") || ""; } catch (e) {}
+    if (lastDay !== dk) {
+        counts["visitors"] = 1;
+        try { localStorage.setItem("sw_an_day", dk); } catch (e) {}
+    }
+    let lastHour = "";
+    try { lastHour = localStorage.getItem("sw_an_hour") || ""; } catch (e) {}
+    const hourId = `${dk}:${hh}`;
+    if (lastHour !== hourId && !document.hidden) {
+        counts[`hours/${hh}`] = 1;
+        try { localStorage.setItem("sw_an_hour", hourId); } catch (e) {}
+    }
+    const delta = Math.round(Math.min(60, Math.max(0, (now - sess.lastBeat) / 1000)));
+    if (delta > 0 && (!document.hidden || isFinal)) {
+        counts["dur"] = delta;
+    }
+    sess.lastBeat = now;
+    if (Object.keys(counts).length) anQueue({ dateKey: dk, counts: counts, sets: {} });
+}
+setInterval(function () { if (!document.hidden) anHeartbeat(false); }, 30000);
+document.addEventListener("visibilitychange", function () { if (document.hidden) anHeartbeat(true); });
+window.addEventListener("pagehide", function () { anHeartbeat(true); });
+window.addEventListener("load", function () { setTimeout(function () { anHeartbeat(false); }, 1500); });
+
+/* Page change hook (script.js er function er upor) */
+const __origSetViewVisibility11 = setViewVisibility;
+setViewVisibility = function (activeViewId) {
+    __origSetViewVisibility11(activeViewId);
+    try { anTrackPage(AN_PAGE_BY_VIEW[activeViewId]); } catch (e) {}
+};
+
+const __origOpenProductDetails11 = openProductDetails;
+openProductDetails = function (id) {
+    __origOpenProductDetails11(id);
+    try {
+        const prod = (Array.isArray(allProducts) ? allProducts : []).find(function (p) { return p.id === id; });
+        anTrackProduct(prod);
+    } catch (e) {}
+};
+
+const __origToggleCart11 = toggleCart;
+toggleCart = function (forceOpen) {
+    const sb = document.getElementById("cart-sidebar");
+    const was = sb ? sb.classList.contains("active") : false;
+    __origToggleCart11(forceOpen);
+    try {
+        const now = sb ? sb.classList.contains("active") : false;
+        if (!was && now) anTrackPage("cart");
+    } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   2) Styles
+   --------------------------------------------------------------- */
+function ensureAnStyles() {
+    if (document.getElementById("an-styles")) return;
+    const st = document.createElement("style");
+    st.id = "an-styles";
+    st.textContent = `
+        .an-wrap { background: #fff; border: 1px solid #e5e7eb; border-radius: 26px; overflow: hidden; margin-bottom: 14px; }
+        .an-head { background: #3a1430; color: #fff; padding: 18px 20px 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+        .an-h1 { font-size: 1.55rem; font-weight: 800; line-height: 1.15; }
+        .an-h2 { font-size: 0.86rem; opacity: 0.85; margin-top: 4px; }
+        .an-live { background: rgba(34, 197, 94, 0.2); color: #4ade80; font-size: 0.78rem; font-weight: 800; padding: 5px 12px; border-radius: 999px; letter-spacing: 0.4px; display: inline-flex; align-items: center; gap: 6px; }
+        .an-live i { width: 7px; height: 7px; border-radius: 50%; background: #4ade80; animation: anBlink 1.4s infinite; }
+        @keyframes anBlink { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+        .an-body { padding: 16px; }
+        .an-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+        .an-row b { font-size: 1.2rem; color: #111827; }
+        .an-range { background: #e5e7eb; color: #374151; border: none; border-radius: 999px; padding: 7px 12px; font-size: 0.82rem; font-weight: 700; font-family: inherit; }
+        .an-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .an-card { background: #fff0f7; border-radius: 18px; padding: 14px 14px 12px; }
+        .an-card svg { width: 22px; height: 22px; stroke: #9d3d78; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .an-val { font-size: 1.85rem; font-weight: 800; color: #8c2f67; margin-top: 8px; line-height: 1.1; }
+        .an-lbl { font-size: 0.82rem; color: #6b7280; margin-top: 4px; }
+        .an-sec { font-size: 1.15rem; font-weight: 800; color: #111827; margin: 20px 0 10px; }
+        .an-chart { position: relative; border: 1px solid #e5e7eb; border-radius: 18px; background: #fff; padding: 12px 8px 8px; }
+        .an-tip { display: flex; align-items: center; gap: 10px; padding: 0 8px 4px; }
+        .an-tip i { width: 4px; height: 36px; border-radius: 3px; background: #3b6fe0; }
+        .an-tip small { display: block; color: #4b5563; font-size: 0.82rem; }
+        .an-tip b { font-size: 1.15rem; color: #111827; }
+        .an-svg { width: 100%; height: auto; display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+        .an-bar-row { margin-bottom: 14px; }
+        .an-bar-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 0.82rem; color: #6b7280; }
+        .an-bar-top b { color: #111827; font-size: 0.98rem; }
+        .an-bar { height: 8px; background: #e5e7eb; border-radius: 999px; margin-top: 6px; overflow: hidden; }
+        .an-bar span { display: block; height: 100%; background: #c1568f; border-radius: 999px; min-width: 6px; }
+        .an-prod { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+        .an-prod img { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; background: #fce7f3; flex-shrink: 0; }
+        .an-prod .an-prod-main { flex: 1; min-width: 0; }
+        .an-empty { background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 14px; padding: 16px; text-align: center; color: #94a3b8; font-size: 0.84rem; }
+        .an-note { font-size: 0.72rem; color: #94a3b8; text-align: center; margin-top: 10px; }
+
+        /* Maintenance (admin) */
+        .mt-wrap { background: #fff; border: 1px solid #e5e7eb; border-radius: 24px; padding: 16px; margin-bottom: 14px; }
+        .mt-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }
+        .mt-top b { font-size: 1.15rem; color: #111827; }
+        .mt-pill { background: #dcfce7; color: #15803d; font-size: 0.7rem; font-weight: 800; padding: 5px 12px; border-radius: 999px; letter-spacing: 0.5px; }
+        .mt-mode { background: #f3f4f6; border-radius: 18px; padding: 14px; }
+        .mt-mode-top { display: flex; justify-content: space-between; align-items: center; }
+        .mt-mode-top b { font-size: 1.02rem; color: #111827; }
+        .mt-onoff { font-size: 0.75rem; font-weight: 800; padding: 4px 12px; border-radius: 999px; background: #e5e7eb; color: #6b7280; }
+        .mt-onoff.on { background: #fee2e2; color: #b91c1c; }
+        .mt-mode small { display: block; color: #6b7280; margin: 4px 0 12px; font-size: 0.8rem; }
+        .mt-mode-bot { display: flex; justify-content: space-between; align-items: center; }
+        .mt-status { font-weight: 800; font-size: 1rem; color: #15803d; }
+        .mt-status.on { color: #b91c1c; }
+        .mt-switch { position: relative; width: 52px; height: 30px; display: inline-block; cursor: pointer; }
+        .mt-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+        .mt-switch span { position: absolute; inset: 0; background: #d1d5db; border-radius: 999px; transition: 0.2s; }
+        .mt-switch span::after { content: ""; position: absolute; width: 22px; height: 22px; left: 4px; top: 4px; background: #fff; border-radius: 50%; transition: 0.2s; box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+        .mt-switch input:checked + span { background: #dc2626; }
+        .mt-switch input:checked + span::after { transform: translateX(22px); }
+        .mt-lbl { display: block; font-weight: 800; font-size: 1.02rem; color: #111827; margin: 18px 0 8px; }
+        .mt-in { width: 100%; box-sizing: border-box; border: 1px solid #d1d5db; border-radius: 14px; padding: 12px 14px; font-size: 0.95rem; font-family: inherit; color: #111827; background: #fff; }
+        .mt-in:focus { outline: none; border-color: #be185d; }
+        .mt-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+        .mt-chips button { border: 1px solid #fbcfe8; background: #fff7fb; color: #9d174d; border-radius: 999px; padding: 5px 11px; font-size: 0.74rem; font-weight: 700; cursor: pointer; }
+        .mt-admin { background: #f3f4f6; border-radius: 16px; padding: 14px; margin-top: 18px; }
+        .mt-admin b { display: flex; align-items: center; gap: 8px; font-size: 1rem; color: #111827; }
+        .mt-admin p { margin: 6px 0 0; font-size: 0.82rem; color: #4b5563; line-height: 1.55; }
+        .mt-save { width: 100%; border: none; cursor: pointer; background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-weight: 800; font-size: 1rem; padding: 14px; border-radius: 999px; margin-top: 16px; box-shadow: 0 8px 18px rgba(216, 27, 122, 0.3); }
+        .mt-cc-dot { position: absolute; top: 8px; right: 10px; background: #dc2626; color: #fff; font-size: 0.62rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+
+        /* Maintenance (visitor) */
+        #mt-overlay { position: fixed; inset: 0; z-index: 100090; background: linear-gradient(180deg, #fdf2f8 0%, #fce7f3 100%); overflow-y: auto; display: none; padding: 16px; box-sizing: border-box; font-family: system-ui, 'Noto Sans Bengali', 'Hind Siliguri', sans-serif; }
+        #mt-overlay.show { display: flex; }
+        .mtv-card { width: min(100%, 440px); margin: auto; background: #fff8fc; border: 1px solid #f3d4e4; border-radius: 28px; overflow: hidden; box-shadow: 0 24px 60px rgba(120, 20, 70, 0.2); }
+        .mtv-head { background: linear-gradient(135deg, #3a1430, #5a1d44); padding: 20px 16px 18px; text-align: center; }
+        .mtv-logo { display: inline-flex; align-items: center; justify-content: center; background: #fff; border-radius: 18px; padding: 10px 20px; min-height: 56px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); }
+        .mtv-logo img { height: 44px; width: auto; max-width: 200px; object-fit: contain; }
+        .mtv-logo b { color: #5a1d44; font-size: 1.1rem; }
+        .mtv-body { padding: 18px 18px 8px; text-align: center; }
+        .mtv-ill { background: linear-gradient(180deg, #f4f1ff, #ece8ff); border: 1px solid #e3dcff; border-radius: 22px; padding: 14px 0 6px; }
+        .mtv-ill svg { width: 78%; max-width: 270px; height: auto; display: block; margin: 0 auto; }
+        .mtv-pill { display: inline-block; margin-top: 16px; background: #ffe6d8; color: #b45309; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.6px; padding: 7px 18px; border-radius: 999px; }
+        .mtv-title { font-size: 1.9rem; font-weight: 800; color: #3a1430; margin: 14px 0 8px; line-height: 1.2; }
+        .mtv-msg { font-size: 1rem; color: #5b3a50; line-height: 1.7; margin: 0 4px; white-space: pre-line; word-break: break-word; }
+        .mtv-eta { background: #fff; border-radius: 20px; padding: 14px 10px 16px; margin: 18px 4px 0; box-shadow: 0 2px 10px rgba(120, 20, 70, 0.06); }
+        .mtv-eta-t { display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800; color: #111827; font-size: 1.05rem; }
+        .mtv-eta-t svg { width: 18px; height: 18px; stroke: #a04b7a; fill: none; stroke-width: 2; stroke-linecap: round; }
+        .mtv-eta-v { font-size: 1.7rem; font-weight: 800; color: #a04b7a; margin-top: 8px; }
+        .mtv-thanks { color: #6b5260; font-size: 0.92rem; margin: 16px 0 6px; }
+        .mtv-contact { display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 6px; background: #22c55e; color: #fff; text-decoration: none; font-weight: 800; font-size: 0.82rem; padding: 9px 18px; border-radius: 999px; }
+        .mtv-foot { padding: 6px 0 18px; font-size: 0.88rem; color: #a04b7a; font-weight: 700; text-align: center; user-select: none; -webkit-user-select: none; cursor: default; }
+        .mtv-admin { display: none; margin: 4px 14px 16px; text-align: center; }
+        .mtv-admin.show { display: block; }
+        .mtv-admin input { width: 100%; box-sizing: border-box; border: 1px solid #f9a8d4; border-radius: 14px; padding: 11px 12px; font-size: 0.9rem; margin-bottom: 8px; }
+        .mtv-admin button { border: none; border-radius: 999px; background: #3a1430; color: #fff; padding: 10px 24px; font-weight: 800; cursor: pointer; }
+        .mtv-admin small { display: block; color: #b91c1c; margin-top: 6px; min-height: 1em; }
+    `;
+    document.head.appendChild(st);
+}
+
+/* ---------------------------------------------------------------
+   3) Admin: Analytics pane
+   --------------------------------------------------------------- */
+const AN_PAGE_NAMES = {
+    home: "Homepage", product: "Product Pages", cart: "Cart", account: "My Account",
+    brands: "Brands", categories: "Categories", checkout: "Checkout"
+};
+
+const AN_ICONS = {
+    users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.4"/><path d="M17 14.5c2.4 0 4 1.7 4 4.5"/></svg>',
+    eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    online: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M6.5 15l3.5-4 3 3 4.5-6"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+};
+
+function anLiveOnlineCount() {
+    const map = safeJsonParse("sw_user_activity", {});
+    const now = Date.now();
+    return Object.values(map || {}).filter(function (a) {
+        return a && typeof a === "object" && Boolean(a.isOnline) && (now - Number(a.lastActiveAt || a.enteredAt || 0)) <= ACTIVE_WINDOW_MS;
+    }).length;
+}
+
+function ensureAnalyticsPane() {
+    if (document.getElementById("tab-analytics")) return;
+    const detail = document.getElementById("admin-section-detail-view");
+    if (!detail) return;
+    ensureAnStyles();
+
+    const pane = document.createElement("div");
+    pane.id = "tab-analytics";
+    pane.className = "dash-tab-content";
+    pane.innerHTML = `
+        <div class="an-wrap">
+            <div class="an-head">
+                <div><div class="an-h1">Visitor Analytics</div><div class="an-h2" id="an-brand">Glazed by K-Beauty</div><div class="an-h2" style="margin-top:2px;">Website traffic overview</div></div>
+                <span class="an-live"><i></i> LIVE</span>
+            </div>
+            <div class="an-body">
+                <div class="an-row"><b>Analytics Overview</b>
+                    <select id="an-range" class="an-range"><option value="1">Today</option><option value="7">Last 7 Days</option><option value="30">Last 30 Days</option></select>
+                </div>
+                <div class="an-grid">
+                    <div class="an-card">${AN_ICONS.users}<div class="an-val" id="an-visitors">0</div><div class="an-lbl">Total Visitors</div></div>
+                    <div class="an-card">${AN_ICONS.eye}<div class="an-val" id="an-pv">0</div><div class="an-lbl">Page Views</div></div>
+                    <div class="an-card">${AN_ICONS.online}<div class="an-val" id="an-online">0</div><div class="an-lbl">Currently Online</div></div>
+                    <div class="an-card">${AN_ICONS.clock}<div class="an-val" id="an-avg">0s</div><div class="an-lbl">Avg. Visit Duration</div></div>
+                </div>
+
+                <div class="an-sec">Visitor Traffic</div>
+                <div class="an-chart">
+                    <div class="an-tip"><i></i><div><small>Visitors</small><b id="an-tip-val">0</b></div></div>
+                    <svg class="an-svg" id="an-svg" viewBox="0 0 340 250" preserveAspectRatio="xMidYMid meet"></svg>
+                </div>
+
+                <div class="an-sec">Most Visited Pages</div>
+                <div id="an-pages"></div>
+
+                <div class="an-sec">Most Viewed Products</div>
+                <div id="an-products"></div>
+                <div class="an-note" id="an-note"></div>
+            </div>
+        </div>
+    `;
+    detail.appendChild(pane);
+
+    document.getElementById("an-range").addEventListener("change", function () { refreshAnalytics(); });
+    const svg = document.getElementById("an-svg");
+    const pick = function (e) {
+        if (!window.__anChart) return;
+        const rect = svg.getBoundingClientRect();
+        const x = (e.clientX - rect.left) * (340 / rect.width);
+        window.__anChart.select(x);
+    };
+    svg.addEventListener("pointerdown", function (e) { window.__anDrag = true; pick(e); });
+    svg.addEventListener("pointermove", function (e) { if (window.__anDrag || e.pointerType === "mouse") pick(e); });
+    window.addEventListener("pointerup", function () { window.__anDrag = false; });
+}
+
+function anNiceMax(v) {
+    const steps = [5, 10, 20, 40, 80, 100, 200, 400, 800, 1000, 2000, 5000, 10000, 50000, 100000];
+    for (let i = 0; i < steps.length; i++) if (v <= steps[i]) return steps[i];
+    return Math.ceil(v / 1000) * 1000;
+}
+
+function anSmoothPath(pts) {
+    if (pts.length < 2) return "";
+    let d = `M${pts[0].x.toFixed(1)},${pts[0].y.toFixed(1)}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+        const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+        const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+        d += ` C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${p2.x.toFixed(1)},${p2.y.toFixed(1)}`;
+    }
+    return d;
+}
+
+/* points: [{label, value}] */
+function drawAnChart(points, selIndex) {
+    const svg = document.getElementById("an-svg");
+    if (!svg) return;
+    const W = 340, H = 250, L = 38, R = 14, T = 40, B = 34;
+    const pw = W - L - R, ph = H - T - B;
+    const maxVal = anNiceMax(Math.max.apply(null, points.map(function (p) { return p.value; }).concat([1])));
+    const n = points.length;
+    const xs = function (i) { return n === 1 ? L + pw / 2 : L + (pw * i) / (n - 1); };
+    const ys = function (v) { return T + ph - (ph * v) / maxVal; };
+    const pts = points.map(function (p, i) { return { x: xs(i), y: ys(p.value) }; });
+    const sel = Math.max(0, Math.min(n - 1, selIndex));
+    const sx = pts[sel].x, sy = pts[sel].y;
+
+    let grid = "";
+    for (let k = 0; k <= 3; k++) {
+        const gy = T + (ph * k) / 3;
+        grid += `<line x1="${L}" y1="${gy}" x2="${W - R}" y2="${gy}" stroke="#e5e7eb" stroke-width="1" ${k === 0 || k === 3 ? "" : 'stroke-dasharray="4 4"'}/>`;
+    }
+    const path = anSmoothPath(pts);
+
+    svg.innerHTML = `
+        <defs><clipPath id="an-clip"><rect x="0" y="0" width="${sx.toFixed(1)}" height="${H}"/></clipPath></defs>
+        ${grid}
+        <text x="${L - 8}" y="${T + 4}" text-anchor="end" font-size="12" fill="#9ca3af">${anFmt(maxVal)}</text>
+        <text x="${L - 8}" y="${T + ph + 4}" text-anchor="end" font-size="12" fill="#9ca3af">0</text>
+        <text x="10" y="${T + ph / 2}" font-size="12" fill="#9ca3af" transform="rotate(-90 10 ${T + ph / 2})" text-anchor="middle">Visitors</text>
+        ${n > 1 ? `<path d="${path}" fill="none" stroke="#a9bdf0" stroke-width="2.6" stroke-linecap="round"/><path d="${path}" fill="none" stroke="#3b6fe0" stroke-width="2.6" stroke-linecap="round" clip-path="url(#an-clip)"/>` : ""}
+        <line x1="${sx.toFixed(1)}" y1="${T - 6}" x2="${sx.toFixed(1)}" y2="${T + ph}" stroke="#374151" stroke-width="1.2"/>
+        <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="5.5" fill="#3b6fe0" stroke="#fff" stroke-width="2"/>
+        <text x="${Math.max(L + 16, Math.min(W - R - 16, sx)).toFixed(1)}" y="${T - 14}" text-anchor="middle" font-size="14" font-weight="700" fill="#111827">${points[sel].label}</text>
+        <text x="${L}" y="${H - 8}" font-size="12" fill="#6b7280" text-anchor="start">${points[0].label}</text>
+        <text x="${(L + pw / 2).toFixed(1)}" y="${H - 8}" font-size="12" fill="#6b7280" text-anchor="middle">${window.__anRangeDays === 1 ? "time" : "date"}</text>
+        <text x="${W - R}" y="${H - 8}" font-size="12" fill="#6b7280" text-anchor="end">${points[n - 1].label}</text>
+    `;
+    const tip = document.getElementById("an-tip-val");
+    if (tip) tip.innerText = anFmt(points[sel].value);
+
+    window.__anChart = {
+        select: function (x) {
+            let best = 0, bd = Infinity;
+            pts.forEach(function (p, i) { const d = Math.abs(p.x - x); if (d < bd) { bd = d; best = i; } });
+            drawAnChart(points, best);
+        }
+    };
+}
+
+function anGetIndexed(obj, i) {
+    if (!obj) return 0;
+    return Array.isArray(obj) ? anNum(obj[i]) : anNum(obj[i]);
+}
+
+function anAggregate(days) {
+    const agg = { visitors: 0, pv: 0, sessions: 0, dur: 0, pages: {}, products: {}, series: [], hours: null };
+    days.forEach(function (d) {
+        const x = d.data || {};
+        agg.visitors += anNum(x.visitors);
+        agg.pv += anNum(x.pv);
+        agg.sessions += anNum(x.sessions);
+        agg.dur += anNum(x.dur);
+        const pages = x.pages || {};
+        Object.keys(pages).forEach(function (k) { agg.pages[k] = (agg.pages[k] || 0) + anNum(pages[k]); });
+        const prods = x.products || {};
+        Object.keys(prods).forEach(function (id) {
+            const p = prods[id];
+            if (!p || typeof p !== "object") return;
+            const cur = agg.products[id] = agg.products[id] || { views: 0, viewers: 0, name: "" };
+            cur.views += anNum(p.views);
+            cur.viewers += anNum(p.viewers);
+            if (p.name) cur.name = p.name;
+        });
+        agg.series.push({ key: d.key, value: anNum(x.visitors) });
+        if (days.length === 1) agg.hours = x.hours || {};
+    });
+    return agg;
+}
+
+function renderAnalytics(agg, days) {
+    window.__anRangeDays = days;
+    const set = function (id, v) { const el = document.getElementById(id); if (el) el.innerText = v; };
+    set("an-visitors", anFmt(agg.visitors));
+    set("an-pv", anFmt(agg.pv));
+    set("an-online", anFmt(anLiveOnlineCount()));
+    set("an-avg", agg.sessions ? formatDurationHuman(Math.round(agg.dur / agg.sessions)) : "0s");
+    const brand = document.getElementById("an-brand");
+    if (brand) brand.innerText = getNotifBrandName();
+
+    /* chart */
+    let points = [];
+    if (days === 1) {
+        const curH = anHour(Date.now());
+        let start = Math.max(0, curH - 11);
+        if (curH - start < 5) start = Math.max(0, curH - 5);
+        let end = Math.max(curH, start + 1);
+        if (end > 23) end = 23;
+        for (let h = start; h <= end; h++) points.push({ label: anHourLabel(h), value: anGetIndexed(agg.hours, h) });
+    } else {
+        points = agg.series.slice().reverse().map(function (s) { return { label: anDayLabel(s.key), value: s.value }; });
+    }
+    if (points.length < 2) points = [{ label: "-", value: 0 }, { label: "-", value: 0 }];
+    drawAnChart(points, points.length - 1);
+
+    /* pages */
+    const pagesBox = document.getElementById("an-pages");
+    const pageKeys = Object.keys(agg.pages).sort(function (a, b) { return agg.pages[b] - agg.pages[a]; });
+    const totalPv = pageKeys.reduce(function (s, k) { return s + agg.pages[k]; }, 0);
+    if (pagesBox) {
+        pagesBox.innerHTML = pageKeys.length ? pageKeys.map(function (k) {
+            const v = agg.pages[k];
+            const pct = totalPv ? Math.round((v * 100) / totalPv) : 0;
+            return `<div class="an-bar-row"><div class="an-bar-top"><b>${escapeHtmlAttr(AN_PAGE_NAMES[k] || k)}</b><span>${anFmt(v)} views · ${pct}%</span></div><div class="an-bar"><span style="width:${Math.max(3, pct)}%;"></span></div></div>`;
+        }).join("") : `<div class="an-empty">এখনো কোনো page view ডাটা নেই।</div>`;
+    }
+
+    /* products */
+    const prodBox = document.getElementById("an-products");
+    const prodIds = Object.keys(agg.products).sort(function (a, b) {
+        return agg.products[b].viewers - agg.products[a].viewers || agg.products[b].views - agg.products[a].views;
+    }).slice(0, 10);
+    const topViewers = prodIds.length ? Math.max(agg.products[prodIds[0]].viewers, 1) : 1;
+    if (prodBox) {
+        prodBox.innerHTML = prodIds.length ? prodIds.map(function (id) {
+            const p = agg.products[id];
+            const live = (Array.isArray(allProducts) ? allProducts : []).find(function (x) { return String(x.id) === String(id); });
+            const img = live && live.img ? live.img : "";
+            const name = (live && live.name) || p.name || `Product #${id}`;
+            return `<div class="an-prod">
+                ${img ? `<img src="${escapeHtmlAttr(img)}" alt="" onerror="this.style.visibility='hidden'">` : `<img alt="" style="visibility:hidden;">`}
+                <div class="an-prod-main">
+                    <div class="an-bar-top"><b style="font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtmlAttr(name)}</b><span style="white-space:nowrap;">${anFmt(p.viewers)} viewers · ${anFmt(p.views)} views</span></div>
+                    <div class="an-bar"><span style="width:${Math.max(4, Math.round((p.viewers * 100) / topViewers))}%;"></span></div>
+                </div>
+            </div>`;
+        }).join("") : `<div class="an-empty">এখনো কোনো প্রোডাক্ট ভিউ ডাটা নেই।</div>`;
+    }
+    const note = document.getElementById("an-note");
+    if (note) note.innerText = "Visitor = ekoi phone/browser theke din e ekbar. Admin er nijer visit gona hoy na.";
+}
+
+function refreshAnalytics() {
+    const sel = document.getElementById("an-range");
+    const days = sel ? Number(sel.value) || 1 : 1;
+    if (!(typeof firebaseInitialized !== "undefined" && firebaseInitialized && firebaseDb)) {
+        renderAnalytics(anAggregate([]), days);
+        return;
+    }
+    const keys = [];
+    for (let i = 0; i < days; i++) keys.push(anDateKey(Date.now() - i * 86400000));
+    Promise.all(keys.map(function (k) {
+        return firebaseDb.ref(`store_sync/analytics/days/${k}`).once("value").then(function (s) { return { key: k, data: s.val() }; }).catch(function () { return { key: k, data: null }; });
+    })).then(function (list) {
+        renderAnalytics(anAggregate(list), days);
+    });
+}
+
+setInterval(function () {
+    const pane = document.getElementById("tab-analytics");
+    if (pane && pane.classList.contains("active") && !document.hidden) refreshAnalytics();
+}, 8000);
+
+/* ---------------------------------------------------------------
+   4) Maintenance: data + admin pane
+   --------------------------------------------------------------- */
+const MT_DEFAULT_MSG = "আমাদের ওয়েবসাইটে আপডেটের কাজ চলছে। খুব শীঘ্রই ফিরে আসব।";
+
+function getMaintenance() {
+    const m = safeJsonParse("sw_maintenance", {});
+    return {
+        on: Boolean(m && m.on),
+        message: (m && m.message) || MT_DEFAULT_MSG,
+        returnText: (m && m.returnText) || "",
+        updatedAt: (m && m.updatedAt) || 0
+    };
+}
+
+function ensureMaintenancePane() {
+    if (document.getElementById("tab-maintenance")) return;
+    const detail = document.getElementById("admin-section-detail-view");
+    if (!detail) return;
+    ensureAnStyles();
+
+    const pane = document.createElement("div");
+    pane.id = "tab-maintenance";
+    pane.className = "dash-tab-content";
+    pane.innerHTML = `
+        <div class="mt-wrap">
+            <div class="mt-top"><b>Website Maintenance</b><span class="mt-pill">CONTROL PANEL</span></div>
+            <div class="mt-mode">
+                <div class="mt-mode-top"><b>Maintenance Mode</b><span class="mt-onoff" id="mt-onoff">OFF</span></div>
+                <small>ওয়েবসাইট সাময়িকভাবে বন্ধ রাখুন।</small>
+                <div class="mt-mode-bot"><span class="mt-status" id="mt-status">Website is live</span>
+                    <label class="mt-switch" for="mt-toggle"><input type="checkbox" id="mt-toggle"><span></span></label></div>
+            </div>
+            <span class="mt-lbl">Maintenance Message</span>
+            <textarea id="mt-msg" class="mt-in" rows="3" maxlength="300"></textarea>
+            <span class="mt-lbl">Estimated Return Time</span>
+            <input type="text" id="mt-return" class="mt-in" maxlength="40" placeholder="যেমন: 2 Hours">
+            <div class="mt-chips">
+                <button type="button" data-v="30 Minutes">30 Minutes</button>
+                <button type="button" data-v="1 Hour">1 Hour</button>
+                <button type="button" data-v="2 Hours">2 Hours</button>
+                <button type="button" data-v="Tonight">Tonight</button>
+                <button type="button" data-v="Tomorrow">Tomorrow</button>
+            </div>
+            <div class="mt-admin">
+                <b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg> Admin Access</b>
+                <p>Maintenance চালু থাকলেও Admin Panel-এ লগইন করে কাজ করতে পারবে। Maintenance page এর নিচে "© ..." লেখায় ৫ বার ট্যাপ করে admin password দিলেই সাইটে ঢোকা যাবে।</p>
+            </div>
+            <button type="button" class="mt-save" id="mt-save">Save Settings</button>
+        </div>
+    `;
+    detail.appendChild(pane);
+
+    const toggleEl = document.getElementById("mt-toggle");
+    const switchEl = pane.querySelector(".mt-switch");
+    if (switchEl && toggleEl) {
+        switchEl.addEventListener("click", function (e) {
+            if (e.target !== toggleEl) {
+                e.preventDefault();
+                toggleEl.checked = !toggleEl.checked;
+                toggleEl.dispatchEvent(new Event("change", { bubbles: true }));
+            }
+        });
+    }
+
+    pane.querySelectorAll(".mt-chips button").forEach(function (b) {
+        b.addEventListener("click", function () { document.getElementById("mt-return").value = b.getAttribute("data-v"); });
+    });
+    document.getElementById("mt-toggle").addEventListener("change", updateMaintenanceStatusUI);
+    document.getElementById("mt-save").addEventListener("click", saveMaintenanceSettings);
+    fillMaintenanceForm();
+}
+
+function updateMaintenanceStatusUI() {
+    const on = document.getElementById("mt-toggle") ? document.getElementById("mt-toggle").checked : false;
+    const pill = document.getElementById("mt-onoff");
+    const status = document.getElementById("mt-status");
+    if (pill) { pill.innerText = on ? "ON" : "OFF"; pill.classList.toggle("on", on); }
+    if (status) { status.innerText = on ? "Website is under maintenance" : "Website is live"; status.classList.toggle("on", on); }
+}
+
+function fillMaintenanceForm() {
+    const m = getMaintenance();
+    const t = document.getElementById("mt-toggle");
+    if (!t) return;
+    if (document.activeElement && (document.activeElement.id === "mt-msg" || document.activeElement.id === "mt-return")) return;
+    t.checked = m.on;
+    document.getElementById("mt-msg").value = m.message;
+    document.getElementById("mt-return").value = m.returnText;
+    updateMaintenanceStatusUI();
+}
+
+function writeMaintenance(next) {
+    const payload = { on: next.on, message: next.message, returnText: next.returnText, updatedAt: Date.now() };
+    try { localStorage.setItem("sw_maintenance", JSON.stringify(payload)); } catch (e) {}
+    let pushed = false;
+    if (typeof firebaseInitialized !== "undefined" && firebaseInitialized && firebaseDb) {
+        try { firebaseDb.ref("store_sync/sw_maintenance").set(sanitizeForFirebase(payload)).catch(function () {}); pushed = true; } catch (e) {}
+    }
+    applyMaintenanceOverlay();
+    updateMaintenanceCardBadge();
+    return pushed;
+}
+
+function saveMaintenanceSettings() {
+    const next = {
+        on: document.getElementById("mt-toggle").checked,
+        message: document.getElementById("mt-msg").value.trim() || MT_DEFAULT_MSG,
+        returnText: document.getElementById("mt-return").value.trim()
+    };
+    const wasOn = getMaintenance().on;
+    const doSave = function () {
+        const pushed = writeMaintenance(next);
+        if (pushed) {
+            showSuccessModal(next.on ? "Maintenance চালু!" : "সাইট লাইভ!", next.on ? "ওয়েবসাইট এখন সবার জন্য বন্ধ। শুধু আপনি Admin হিসেবে ঢুকতে পারবেন।" : "ওয়েবসাইট আবার সবার জন্য চালু হয়েছে।");
+        } else {
+            showSuccessModal("সতর্কতা!", "Firebase কানেক্ট হয়নি, তাই সেটিংস শুধু এই ডিভাইসে সেভ হয়েছে।", null, true);
+        }
+    };
+    if (next.on && !wasOn && typeof ntfConfirm === "function") {
+        ntfConfirm("Maintenance চালু করবেন?", "চালু করলে ওয়েবসাইট সব ভিজিটরের জন্য সাথে সাথে বন্ধ হয়ে যাবে।", "Turn ON", doSave, "pink");
+    } else {
+        doSave();
+    }
+}
+
+/* ---------------------------------------------------------------
+   5) Maintenance: visitor overlay
+   --------------------------------------------------------------- */
+const MT_ILLUSTRATION = `
+<svg viewBox="0 0 240 160" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <linearGradient id="mtv-frame" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b9b4f6"/><stop offset="1" stop-color="#8a85e6"/></linearGradient>
+        <linearGradient id="mtv-base" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfcaf8"/><stop offset="1" stop-color="#9c97ea"/></linearGradient>
+        <linearGradient id="mtv-wr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f5fa"/><stop offset="1" stop-color="#b7bccf"/></linearGradient>
+    </defs>
+    <ellipse cx="120" cy="150" rx="86" ry="7" fill="#d9d4fb" opacity="0.7"/>
+    <path d="M30 120 L210 120 L226 142 Q228 150 219 150 L21 150 Q12 150 14 142 Z" fill="url(#mtv-base)"/>
+    <rect x="96" y="132" width="48" height="6" rx="3" fill="#8a85e6" opacity="0.55"/>
+    <g fill="#e8e5ff" opacity="0.75"><rect x="40" y="124" width="12" height="4" rx="2"/><rect x="56" y="124" width="12" height="4" rx="2"/><rect x="72" y="124" width="12" height="4" rx="2"/><rect x="88" y="124" width="12" height="4" rx="2"/><rect x="104" y="124" width="12" height="4" rx="2"/><rect x="120" y="124" width="12" height="4" rx="2"/><rect x="136" y="124" width="12" height="4" rx="2"/><rect x="152" y="124" width="12" height="4" rx="2"/><rect x="168" y="124" width="12" height="4" rx="2"/></g>
+    <rect x="58" y="14" width="124" height="108" rx="12" fill="url(#mtv-frame)"/>
+    <rect x="65" y="21" width="110" height="94" rx="8" fill="#f6f4ff"/>
+    <rect x="65" y="21" width="110" height="16" rx="8" fill="#e4e0ff"/>
+    <circle cx="75" cy="29" r="2.6" fill="#a29bfe"/><circle cx="84" cy="29" r="2.6" fill="#bdb8fb"/><circle cx="93" cy="29" r="2.6" fill="#d3f06a"/>
+    <path d="M78 52 H162 L158 70 H82 Z" fill="#fff" stroke="#c9c4fa" stroke-width="1.5"/>
+    <path d="M82 52 H96 L95 70 H82Z" fill="#8a85e6"/><path d="M110 52 H124 L124 70 H110Z" fill="#8a85e6"/><path d="M138 52 H152 L151 70 H138Z" fill="#8a85e6"/>
+    <path d="M78 52 Q89 62 96 52 Q103 62 110 52 Q117 62 124 52 Q131 62 138 52 Q145 62 152 52 L162 52 L158 70 H82 Z" fill="none"/>
+    <rect x="84" y="70" width="72" height="38" rx="4" fill="#ece9ff"/>
+    <rect x="94" y="80" width="22" height="28" rx="3" fill="#8a85e6" opacity="0.85"/>
+    <rect x="124" y="80" width="24" height="16" rx="3" fill="#fff" stroke="#c9c4fa" stroke-width="1.5"/>
+    <g transform="rotate(-38 54 78)">
+        <rect x="48" y="52" width="13" height="62" rx="6.5" fill="url(#mtv-wr)"/>
+        <circle cx="54.5" cy="48" r="15" fill="url(#mtv-wr)"/>
+        <rect x="50" y="26" width="9" height="20" rx="2" fill="#f2effd"/>
+        <circle cx="54.5" cy="110" r="3" fill="#8a85e6" opacity="0.5"/>
+    </g>
+</svg>`;
+
+function ensureMaintenanceOverlay() {
+    let ov = document.getElementById("mt-overlay");
+    if (ov) return ov;
+    ensureAnStyles();
+    ov = document.createElement("div");
+    ov.id = "mt-overlay";
+    document.body.appendChild(ov);
+    return ov;
+}
+
+function buildMaintenanceHtml(m) {
+    const brand = getPrintBrand();
+    const wa = brand.phone ? `<a class="mtv-contact" href="https://wa.me/${escapeHtmlAttr(brand.phone)}" target="_blank" rel="noopener">💬 WhatsApp Support</a>` : "";
+    return `
+    <div class="mtv-card">
+        <div class="mtv-head"><div class="mtv-logo">${brand.logo ? `<img src="${escapeHtmlAttr(brand.logo)}" alt="" onerror="this.style.display='none'">` : `<b>${escapeHtmlAttr(brand.name)}</b>`}</div></div>
+        <div class="mtv-body">
+            <div class="mtv-ill">${MT_ILLUSTRATION}</div>
+            <span class="mtv-pill">UNDER MAINTENANCE</span>
+            <div class="mtv-title">We'll Be Back Soon!</div>
+            <p class="mtv-msg">${escapeHtmlAttr(m.message)}</p>
+            <div class="mtv-eta">
+                <div class="mtv-eta-t"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Estimated Return</div>
+                <div class="mtv-eta-v">${escapeHtmlAttr(m.returnText || "Coming Soon")}</div>
+            </div>
+            <div class="mtv-thanks">Thank you for your patience ❤️</div>
+            ${wa}
+        </div>
+        <div class="mtv-foot" id="mtv-foot">© ${escapeHtmlAttr(brand.name)}</div>
+        <div class="mtv-admin" id="mtv-admin">
+            <input type="password" id="mtv-pass" placeholder="Admin password">
+            <button type="button" id="mtv-go">Enter</button>
+            <small id="mtv-err"></small>
+        </div>
+    </div>`;
+}
+
+function maintenanceBypassed() {
+    try { if (sessionStorage.getItem("sw_maint_bypass") === "1") return true; } catch (e) {}
+    return Boolean(window.__adminSessionActive);
+}
+
+function applyMaintenanceOverlay() {
+    const m = getMaintenance();
+    const ov = document.getElementById("mt-overlay");
+    if (m.on && !maintenanceBypassed()) {
+        const el = ensureMaintenanceOverlay();
+        const sig = JSON.stringify([m.message, m.returnText]);
+        if (el.getAttribute("data-sig") !== sig) {
+            el.innerHTML = buildMaintenanceHtml(m);
+            el.setAttribute("data-sig", sig);
+            bindMaintenanceAdminEntry();
+        }
+        el.classList.add("show");
+        document.documentElement.style.overflow = "hidden";
+    } else if (ov) {
+        ov.classList.remove("show");
+        document.documentElement.style.overflow = "";
+    }
+}
+
+function bindMaintenanceAdminEntry() {
+    const foot = document.getElementById("mtv-foot");
+    const box = document.getElementById("mtv-admin");
+    if (!foot || !box) return;
+    let taps = 0, timer = null;
+    foot.addEventListener("click", function () {
+        taps++;
+        clearTimeout(timer);
+        timer = setTimeout(function () { taps = 0; }, 2500);
+        if (taps >= 5) {
+            taps = 0;
+            box.classList.add("show");
+            const inp = document.getElementById("mtv-pass");
+            if (inp) inp.focus();
+        }
+    });
+    document.getElementById("mtv-go").addEventListener("click", function () {
+        const cfg = safeJsonParse("sw_config", {});
+        const real = String(cfg.password || DEFAULT_ADMIN_PASS).trim();
+        const typed = String((document.getElementById("mtv-pass") || {}).value || "").trim();
+        if (typed && (typed === real || typed === DEFAULT_ADMIN_PASS)) {
+            try { sessionStorage.setItem("sw_maint_bypass", "1"); } catch (e) {}
+            applyMaintenanceOverlay();
+            try { openInlineAdmin(); } catch (e) {}
+        } else {
+            const err = document.getElementById("mtv-err");
+            if (err) err.innerText = "ভুল পাসওয়ার্ড!";
+        }
+    });
+}
+
+function attachMaintenanceListener() {
+    if (!(typeof firebaseInitialized !== "undefined" && firebaseInitialized && firebaseDb)) {
+        setTimeout(attachMaintenanceListener, 700);
+        return;
+    }
+    if (window.__mtListenerAttached) return;
+    window.__mtListenerAttached = true;
+    firebaseDb.ref("store_sync/sw_maintenance").on("value", function (snap) {
+        const val = snap.val();
+        if (val === null || val === undefined) return;
+        try {
+            if (typeof __nativeProtoSetItem === "function") __nativeProtoSetItem.call(window.localStorage, "sw_maintenance", JSON.stringify(val));
+            else localStorage.setItem("sw_maintenance", JSON.stringify(val));
+        } catch (e) {}
+        applyMaintenanceOverlay();
+        updateMaintenanceCardBadge();
+        try { fillMaintenanceForm(); } catch (e) {}
+    });
+}
+
+/* ---------------------------------------------------------------
+   6) Admin cards + wiring
+   --------------------------------------------------------------- */
+function updateMaintenanceCardBadge() {
+    const btn = document.getElementById("mt-cc-card");
+    if (!btn) return;
+    let dot = document.getElementById("mt-cc-dot");
+    const on = getMaintenance().on;
+    if (!dot) {
+        dot = document.createElement("span");
+        dot.id = "mt-cc-dot";
+        dot.className = "mt-cc-dot";
+        dot.innerText = "ON";
+        btn.appendChild(dot);
+    }
+    dot.style.display = on ? "block" : "none";
+}
+
+function ensureAnalyticsAndMaintenanceCards() {
+    const grid = document.querySelector(".admin-cc-grid");
+    if (!grid) return;
+    ensureAnStyles();
+
+    const make = function (id, label, iconClass, tabId, title) {
+        if (document.getElementById(id)) return;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.id = id;
+        card.className = "admin-cc-card admin-v2-mod-card";
+        card.style.position = "relative";
+        card.setAttribute("onclick", `openAdminSection('${tabId}', '${title}')`);
+        card.innerHTML = `<span class="admin-cc-icon"><i class="fa-solid ${iconClass}"></i></span><span class="admin-cc-label">${label}</span>`;
+        const anchor = document.getElementById("ntf-cc-card");
+        if (anchor && anchor.parentNode === grid && anchor.nextSibling) grid.insertBefore(card, anchor.nextSibling);
+        else grid.appendChild(card);
+    };
+    make("an-cc-card", "Analytics", "fa-chart-line", "tab-analytics", "Analytics");
+    make("mt-cc-card", "Maintenance", "fa-screwdriver-wrench", "tab-maintenance", "Maintenance");
+
+    const modCount = document.querySelector(".admin-v2-modules-count");
+    if (modCount) modCount.innerText = `${grid.querySelectorAll(".admin-v2-mod-card").length} Modules`;
+    if (typeof adminSectionTitles === "object") {
+        adminSectionTitles["tab-analytics"] = "Analytics";
+        adminSectionTitles["tab-maintenance"] = "Maintenance";
+    }
+    updateMaintenanceCardBadge();
+}
+
+function ensureAnalyticsAndMaintenanceUI() {
+    ensureAnalyticsAndMaintenanceCards();
+    ensureAnalyticsPane();
+    ensureMaintenancePane();
+}
+
+const __origRenderAdminDashboardData11 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData11();
+    try { ensureAnalyticsAndMaintenanceUI(); } catch (e) {}
+};
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        ensureAnalyticsAndMaintenanceUI();
+
+        /* Analytics / Maintenance section khulle data load */
+        if (typeof openAdminSection === "function" && !openAdminSection.__an11) {
+            const orig = openAdminSection;
+            openAdminSection = function (tabId, sectionTitle) {
+                orig(tabId, sectionTitle);
+                if (tabId === "tab-analytics") { ensureAnalyticsPane(); refreshAnalytics(); }
+                if (tabId === "tab-maintenance") { ensureMaintenancePane(); fillMaintenanceForm(); }
+            };
+            openAdminSection.__an11 = true;
+        }
+
+        applyMaintenanceOverlay();
+        attachMaintenanceListener();
+    }, 150);
+});
+
+/* Cache theke page khular sathe sathe maintenance dekhano (flash komate) */
+try { applyMaintenanceOverlay(); } catch (e) {}
