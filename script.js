@@ -8703,3 +8703,550 @@ window.addEventListener("load", function () {
         try { renderNotifAdminList(); } catch (e) {}
     }, 80);
 });
+/* =====================================================================
+   admin-fixes-9.js  -  Order alert + Call/WhatsApp + Order status notification
+   script.js er ekdom shesh e, admin-fixes-8.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ja ja hobe:
+   1) Notun order ashle admin panel er upore pink banner
+      ("New Order Arrived! / Total N New Orders / View / X") + ting sound + vibrate
+   2) Order card e Call ar WhatsApp button (pre-written message soho)
+   3) Order Approve / Delivered korle customer er bell e sathe sathe notification
+   4) Settings e "New Order Alert" box (sound on/off, repeat on/off, test sound)
+   (Invoice / Sticker button admin-fixes-10.js paste korle ashbe)
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Helpers
+   --------------------------------------------------------------- */
+function getAlertPrefs() {
+    const p = safeJsonParse("sw_alert_prefs", {});
+    return {
+        sound: p.sound !== false,
+        repeat: p.repeat !== false
+    };
+}
+
+function saveAlertPrefs(p) {
+    try { localStorage.setItem("sw_alert_prefs", JSON.stringify(p)); } catch (e) {}
+}
+
+function getPendingOrdersList() {
+    const orders = safeJsonParse("sw_orders", []);
+    return (Array.isArray(orders) ? orders : []).filter(function (o) {
+        return o && normalizeOrderStatus(o.status) === "Pending";
+    });
+}
+
+function getUnackedPendingOrders() {
+    const ack = getKeySet("sw_admin_ack_orders");
+    return getPendingOrdersList().filter(function (o) { return !ack.has(String(o.id)); });
+}
+
+function ackAllPendingOrders() {
+    const ack = getKeySet("sw_admin_ack_orders");
+    getPendingOrdersList().forEach(function (o) { ack.add(String(o.id)); });
+    saveKeySet("sw_admin_ack_orders", ack);
+    window.__oaIds = new Set();
+    window.__oaCount = 0;
+    hideOrderAlertBanner();
+    updateOrderCcBadge();
+}
+
+/* ---------------------------------------------------------------
+   1) Sound + vibrate + title blink
+   --------------------------------------------------------------- */
+function getOrderAudioCtx() {
+    if (!window.__oaAudio) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        try { window.__oaAudio = new AC(); } catch (e) { return null; }
+    }
+    return window.__oaAudio;
+}
+
+function unlockOrderAudio() {
+    const c = getOrderAudioCtx();
+    if (c && c.state === "suspended") {
+        try { c.resume(); } catch (e) {}
+    }
+}
+["click", "touchstart", "keydown"].forEach(function (ev) {
+    document.addEventListener(ev, unlockOrderAudio, { passive: true });
+});
+
+function playOrderAlertSound(force) {
+    if (!force && !getAlertPrefs().sound) return;
+    const c = getOrderAudioCtx();
+    if (!c) return;
+    if (c.state === "suspended") {
+        try { c.resume(); } catch (e) {}
+    }
+    const base = c.currentTime + 0.02;
+    /* ting-ting  ting-ting */
+    const notes = [[988, 0], [1319, 0.16], [988, 0.55], [1319, 0.71]];
+    notes.forEach(function (n) {
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(n[0], base + n[1]);
+        gain.gain.setValueAtTime(0.0001, base + n[1]);
+        gain.gain.exponentialRampToValueAtTime(0.4, base + n[1] + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, base + n[1] + 0.45);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(base + n[1]);
+        osc.stop(base + n[1] + 0.5);
+    });
+}
+
+function vibrateForOrder() {
+    try {
+        if (navigator.vibrate) navigator.vibrate([220, 100, 220, 100, 320]);
+    } catch (e) {}
+}
+
+function updateOrderTitleBlink(count) {
+    if (window.__oaTitleTimer) {
+        clearInterval(window.__oaTitleTimer);
+        window.__oaTitleTimer = null;
+    }
+    if (window.__oaOrigTitle === undefined) window.__oaOrigTitle = document.title;
+    if (!count) {
+        document.title = window.__oaOrigTitle;
+        return;
+    }
+    let flip = false;
+    window.__oaTitleTimer = setInterval(function () {
+        flip = !flip;
+        document.title = flip ? `(${count}) New Order!` : window.__oaOrigTitle;
+    }, 1200);
+}
+
+/* ---------------------------------------------------------------
+   2) Banner
+   --------------------------------------------------------------- */
+function ensureOrderAlertStyles() {
+    if (document.getElementById("oa-styles")) return;
+    ensureNotifStyles();
+    const st = document.createElement("style");
+    st.id = "oa-styles";
+    st.textContent = `
+        #oa-banner { position: fixed; top: 8px; left: 8px; right: 8px; z-index: 100020; display: none; align-items: center; gap: 10px; padding: 9px 10px 9px 12px; border-radius: 20px; box-sizing: border-box;
+            background: linear-gradient(90deg, #ffeaf3, #ffd7ea); border: 1px solid #ffc2dc; box-shadow: 0 10px 28px rgba(120, 20, 70, 0.35); max-width: 560px; margin: 0 auto; }
+        #oa-banner.show { display: flex; animation: oaDrop 0.35s ease-out; }
+        @keyframes oaDrop { from { transform: translateY(-120%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+        .oa-bag { position: relative; width: 40px; height: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+        .oa-bag svg { width: 34px; height: 34px; }
+        .oa-badge { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; border-radius: 999px; background: #d81b7a; color: #fff; font-size: 0.66rem; font-weight: 800; display: flex; align-items: center; justify-content: center; padding: 0 4px; box-sizing: border-box; border: 2px solid #ffeaf3; }
+        .oa-div { width: 1px; align-self: stretch; background: rgba(216, 27, 122, 0.25); margin: 4px 0; }
+        .oa-text { flex: 1; min-width: 0; }
+        .oa-title { display: flex; align-items: center; gap: 6px; font-size: 0.86rem; font-weight: 800; color: #1f2937; }
+        .oa-sub { font-size: 0.72rem; color: #64748b; margin-top: 2px; }
+        .oa-sub b { color: #d81b7a; font-size: 0.92rem; }
+        .oa-view { border: none; cursor: pointer; background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-weight: 800; font-size: 0.8rem; padding: 8px 14px; border-radius: 999px; box-shadow: 0 6px 14px rgba(216, 27, 122, 0.35); white-space: nowrap; }
+        .oa-x { border: none; background: transparent; color: #475569; font-size: 1.05rem; font-weight: 700; cursor: pointer; padding: 4px 6px; line-height: 1; }
+
+        /* Call / WhatsApp buttons on order card */
+        .admin-act-meta { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+        .oab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; text-decoration: none; border: none; cursor: pointer; color: #fff; }
+        .oab-call { background: #0284c7; }
+        .oab-wa { background: #22c55e; }
+        .oab-inv { background: #0f172a; }
+        .oab-stk { background: #7c3aed; }
+
+        /* Settings card */
+        .oa-set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px dashed #e2e8f0; font-size: 0.84rem; color: #334155; }
+        .oa-set-row:last-of-type { border-bottom: none; }
+    `;
+    document.head.appendChild(st);
+}
+
+function ensureOrderAlertBanner() {
+    let el = document.getElementById("oa-banner");
+    if (el) return el;
+    ensureOrderAlertStyles();
+    el = document.createElement("div");
+    el.id = "oa-banner";
+    el.setAttribute("role", "alert");
+    el.innerHTML = `
+        <div class="oa-bag">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M6 8h12l-1 12H7L6 8z" fill="#ee4a92"/>
+                <path d="M9 8V6.5a3 3 0 016 0V8" stroke="#c2125f" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="9.5" cy="12" r="1" fill="#fff"/><circle cx="14.5" cy="12" r="1" fill="#fff"/>
+            </svg>
+            <span class="oa-badge" id="oa-badge">1</span>
+        </div>
+        <span class="oa-div"></span>
+        <div class="oa-text">
+            <div class="oa-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="#d81b7a"><path d="M12 2a6 6 0 00-6 6v3.6L4.3 15.3a1 1 0 00.9 1.4h13.6a1 1 0 00.9-1.4L18 11.6V8a6 6 0 00-6-6zm-2.5 17a2.5 2.5 0 005 0h-5z"/></svg>
+                New Order Arrived!
+            </div>
+            <div class="oa-sub">Total <b id="oa-total">1</b> New Orders</div>
+        </div>
+        <button type="button" class="oa-view" id="oa-view-btn">View ›</button>
+        <button type="button" class="oa-x" id="oa-x-btn" aria-label="Close">✕</button>
+    `;
+    document.body.appendChild(el);
+    document.getElementById("oa-view-btn").addEventListener("click", viewNewOrders);
+    document.getElementById("oa-x-btn").addEventListener("click", ackAllPendingOrders);
+    return el;
+}
+
+function showOrderAlertBanner(count) {
+    const el = ensureOrderAlertBanner();
+    const badge = document.getElementById("oa-badge");
+    const total = document.getElementById("oa-total");
+    if (badge) badge.innerText = String(count > 99 ? "99+" : count);
+    if (total) total.innerText = String(count);
+    el.classList.add("show");
+    updateOrderTitleBlink(count);
+}
+
+function hideOrderAlertBanner() {
+    const el = document.getElementById("oa-banner");
+    if (el) el.classList.remove("show");
+    updateOrderTitleBlink(0);
+}
+
+function viewNewOrders() {
+    ackAllPendingOrders();
+    const dash = document.getElementById("inline-admin-dashboard");
+    if (dash && dash.style.display === "none") {
+        try { openInlineAdmin(); } catch (e) {}
+    }
+    try { currentAdminOrderFilter = "Pending"; } catch (e) {}
+    if (typeof openAdminSection === "function") openAdminSection("tab-orders", "Orders");
+    try { setAdminOrderFilter("Pending"); } catch (e) {}
+}
+
+function updateOrderCcBadge() {
+    const btn = document.querySelector('.admin-v2-mod-card[onclick*="tab-orders"]');
+    if (!btn) return;
+    btn.style.position = "relative";
+    let badge = document.getElementById("oa-cc-badge");
+    if (!badge) {
+        badge = document.createElement("span");
+        badge.id = "oa-cc-badge";
+        badge.className = "ntf-cc-badge";
+        btn.appendChild(badge);
+    }
+    const n = getUnackedPendingOrders().length;
+    badge.innerText = String(n);
+    badge.style.display = n > 0 ? "flex" : "none";
+}
+
+/* Notun order ache kina check */
+function checkNewOrders() {
+    if (!window.__adminSessionActive) return;
+    const un = getUnackedPendingOrders();
+    const prevIds = window.__oaIds || new Set();
+    const newlyArrived = un.filter(function (o) { return !prevIds.has(String(o.id)); }).length;
+
+    window.__oaIds = new Set(un.map(function (o) { return String(o.id); }));
+    window.__oaCount = un.length;
+    updateOrderCcBadge();
+
+    if (!un.length) {
+        hideOrderAlertBanner();
+        return;
+    }
+    showOrderAlertBanner(un.length);
+    if (newlyArrived > 0) {
+        playOrderAlertSound();
+        vibrateForOrder();
+        window.__oaLastSound = Date.now();
+    }
+}
+
+function startOrderAlertEngine() {
+    if (window.__oaEngineStarted) return;
+    window.__oaEngineStarted = true;
+
+    window.addEventListener("firebase:synced", function (e) {
+        if (e && e.detail && e.detail.key === "sw_orders") checkNewOrders();
+    });
+    setInterval(checkNewOrders, 4000);
+
+    /* sound repeat: jotokkhon na View / X chape */
+    setInterval(function () {
+        if (!window.__adminSessionActive) return;
+        const el = document.getElementById("oa-banner");
+        if (!el || !el.classList.contains("show")) return;
+        const prefs = getAlertPrefs();
+        if (!prefs.repeat || !prefs.sound) return;
+        if (Date.now() - (window.__oaLastSound || 0) >= 20000) {
+            playOrderAlertSound();
+            vibrateForOrder();
+            window.__oaLastSound = Date.now();
+        }
+    }, 2000);
+}
+
+/* ---------------------------------------------------------------
+   3) Settings card: New Order Alert
+   --------------------------------------------------------------- */
+function ensureAlertSettingsCard() {
+    const tab = document.getElementById("tab-settings");
+    if (!tab || document.getElementById("oa-settings-card")) return;
+    ensureOrderAlertStyles();
+    const prefs = getAlertPrefs();
+    const card = document.createElement("div");
+    card.id = "oa-settings-card";
+    card.className = "prod-form-card";
+    card.style.marginTop = "14px";
+    card.innerHTML = `
+        <div class="prod-step-title"><i class="fa-solid fa-bell"></i> New Order Alert</div>
+        <div class="oa-set-row"><span>Notun order e sound (ting-ting)</span><input type="checkbox" id="oa-pref-sound" ${prefs.sound ? "checked" : ""}></div>
+        <div class="oa-set-row"><span>View / X na chaple 20 second por por abar bajbe</span><input type="checkbox" id="oa-pref-repeat" ${prefs.repeat ? "checked" : ""}></div>
+        <button type="button" class="acc-submit-btn" id="oa-test-btn" style="margin-top:10px;"><i class="fa-solid fa-volume-high"></i> Test Sound</button>
+    `;
+    tab.appendChild(card);
+
+    const save = function () {
+        saveAlertPrefs({
+            sound: document.getElementById("oa-pref-sound").checked,
+            repeat: document.getElementById("oa-pref-repeat").checked
+        });
+    };
+    document.getElementById("oa-pref-sound").addEventListener("change", save);
+    document.getElementById("oa-pref-repeat").addEventListener("change", save);
+    document.getElementById("oa-test-btn").addEventListener("click", function () {
+        unlockOrderAudio();
+        playOrderAlertSound(true);
+        vibrateForOrder();
+    });
+}
+
+const __origRenderAdminDashboardData9 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData9();
+    try {
+        ensureAlertSettingsCard();
+        updateOrderCcBadge();
+        enrichOrderActionButtons();
+    } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   4) Order card e Call / WhatsApp (ar Invoice / Sticker) button
+   --------------------------------------------------------------- */
+function buildOrderWhatsAppText(ord) {
+    const brand = getNotifBrandName();
+    const name = (typeof getOrderCustomerName === "function" ? getOrderCustomerName(ord) : "") || "";
+    const st = normalizeOrderStatus(ord.status);
+    const items = (ord.items || []).map(function (it) {
+        return `${it.name} (${Number(it.qty) || 1} পিস)`;
+    }).join(", ");
+    const total = Number(ord.total || 0).toLocaleString("en-US");
+    const head = `আসসালামু আলাইকুম${name ? " " + name : ""}!`;
+
+    if (st === "Approved") {
+        return `${head}\nআপনার অর্ডার #${ord.id} (${items}) অ্যাপ্রুভ করা হয়েছে ✅ শীঘ্রই কুরিয়ারে পাঠানো হবে। ডেলিভারির সময় ৳${total} প্রস্তুত রাখবেন।\n- ${brand}`;
+    }
+    if (st === "Delivered") {
+        return `${head}\nআপনার অর্ডার #${ord.id} ডেলিভারি হয়েছে 🎉 আমাদের কাছ থেকে কেনাকাটার জন্য ধন্যবাদ! প্রোডাক্ট নিয়ে কোনো সমস্যা হলে জানাবেন।\n- ${brand}`;
+    }
+    if (st === "Rejected") {
+        return `${head}\nদুঃখিত, আপনার অর্ডার #${ord.id} টি বাতিল করা হয়েছে।${ord.rejectReason ? " কারণ: " + ord.rejectReason : ""}\n- ${brand}`;
+    }
+    return `${head}\n${brand} থেকে বলছি। আপনার অর্ডার #${ord.id} (${items}) পেয়েছি। মোট বিল ৳${total} (ক্যাশ অন ডেলিভারি)। অর্ডারটি কনফার্ম করতে অনুগ্রহ করে "Confirm" লিখে রিপ্লাই দিন।\n- ${brand}`;
+}
+
+function enrichOrderActionButtons() {
+    const container = document.getElementById("admin-orders-container");
+    if (!container) return;
+    const orders = safeJsonParse("sw_orders", []);
+
+    container.querySelectorAll(".modern-order-card").forEach(function (card) {
+        if (card.querySelector(".admin-act-meta")) return;
+        const idEl = card.querySelector(".order-card-id");
+        if (!idEl) return;
+        const m = String(idEl.innerText || "").match(/#\s*(\d+)/);
+        if (!m) return;
+        const ord = orders.find(function (o) { return String(o.id) === m[1]; });
+        if (!ord) return;
+
+        const clean = normalizeBdPhone(ord.phone);
+        const row = document.createElement("div");
+        row.className = "admin-act-meta";
+
+        let html = "";
+        if (clean) {
+            html += `<a class="oab oab-call" href="tel:${escapeHtmlAttr(clean)}"><i class="fa-solid fa-phone"></i> Call</a>`;
+            html += `<a class="oab oab-wa" href="https://wa.me/88${escapeHtmlAttr(clean)}?text=${encodeURIComponent(buildOrderWhatsAppText(ord))}" target="_blank" rel="noopener"><i class="fa-brands fa-whatsapp"></i> WhatsApp</a>`;
+        }
+        if (typeof printOrderDocument === "function") {
+            html += `<button type="button" class="oab oab-inv" data-print="invoice" data-id="${escapeHtmlAttr(ord.id)}"><i class="fa-solid fa-file-invoice"></i> Invoice</button>`;
+            html += `<button type="button" class="oab oab-stk" data-print="sticker" data-id="${escapeHtmlAttr(ord.id)}"><i class="fa-solid fa-tag"></i> Sticker</button>`;
+        }
+        row.innerHTML = html;
+
+        row.querySelectorAll("button[data-print]").forEach(function (b) {
+            b.addEventListener("click", function () {
+                printOrderDocument(b.getAttribute("data-id"), b.getAttribute("data-print"));
+            });
+        });
+
+        const inner = card.querySelector(".order-inner-panel");
+        if (inner && inner.parentNode) inner.parentNode.insertBefore(row, inner);
+        else card.appendChild(row);
+    });
+}
+
+(function watchOrdersForActions() {
+    const container = document.getElementById("admin-orders-container");
+    if (!container || typeof MutationObserver === "undefined") return;
+    let timer = null;
+    new MutationObserver(function () {
+        clearTimeout(timer);
+        timer = setTimeout(enrichOrderActionButtons, 60);
+    }).observe(container, { childList: true, subtree: true });
+})();
+
+/* ---------------------------------------------------------------
+   5) Order Approve / Delivered hole customer er bell e notification
+   --------------------------------------------------------------- */
+Object.defineProperty(NOTIF_TYPES, "order_approved", {
+    value: { en: "Order Approved", icon: "fa-circle-check", pillEn: "ORDER APPROVED", pillBn: "অর্ডার অ্যাপ্রুভড" },
+    enumerable: false
+});
+Object.defineProperty(NOTIF_TYPES, "order_delivered", {
+    value: { en: "Order Delivered", icon: "fa-truck-fast", pillEn: "ORDER DELIVERED", pillBn: "অর্ডার ডেলিভারড" },
+    enumerable: false
+});
+
+/* Language onujayi title / message */
+function localizeNotif(n) {
+    if (!n || !n.i18n) return n;
+    const lang = (typeof getLangCode === "function" && getLangCode() === "en") ? "en" : "bn";
+    const pack = n.i18n[lang];
+    if (!pack) return n;
+    return Object.assign({}, n, { title: pack.title || n.title, message: pack.message || n.message });
+}
+
+const __origGetVisibleNotifs9 = getVisibleNotifs;
+getVisibleNotifs = function () {
+    return __origGetVisibleNotifs9().map(localizeNotif);
+};
+
+/* Order notification shudhu oi customer ke dekhabe */
+function isNotifForCurrentUser(n) {
+    if (n && (n.targetClientKey || (n.targetPhones && n.targetPhones.length))) {
+        const myPhone = currentUser && currentUser.phone ? normalizeBdPhone(currentUser.phone) : "";
+        const myKey = getUniqueClientKey();
+        const phoneMatch = myPhone && (n.targetPhones || []).some(function (p) { return normalizeBdPhone(p) === myPhone; });
+        const keyMatch = n.targetClientKey && n.targetClientKey === myKey;
+        return Boolean(phoneMatch || keyMatch);
+    }
+    const a = (n && n.audience) || "all";
+    if (a === "registered") return Boolean(currentUser);
+    if (a === "guest") return !currentUser;
+    return true;
+}
+
+/* Admin er Recent Notifications list e auto notification dekhabe na */
+const __origGetNotifStore9 = getNotifStore;
+getNotifStore = function () {
+    const all = __origGetNotifStore9();
+    return window.__ntfHideAuto ? all.filter(function (n) { return !n.auto; }) : all;
+};
+
+const __origRenderNotifAdminList9 = renderNotifAdminList;
+renderNotifAdminList = function () {
+    window.__ntfHideAuto = true;
+    try { __origRenderNotifAdminList9(); } finally { window.__ntfHideAuto = false; }
+};
+
+function createOrderStatusNotification(orderId) {
+    const orders = safeJsonParse("sw_orders", []);
+    const ord = (Array.isArray(orders) ? orders : []).find(function (o) { return String(o.id) === String(orderId); });
+    if (!ord) return;
+
+    const st = normalizeOrderStatus(ord.status);
+    const autoId = `auto_${ord.id}`;
+    const now = Date.now();
+    const sixtyDays = 60 * 24 * 3600 * 1000;
+
+    /* purano auto notification (ei order er) + 60 diner purano auto gulo bad */
+    let items = getNotifStore().filter(function (n) {
+        if (n.id === autoId) return false;
+        if (n.auto && now - Number(n.updatedAt || n.createdAt || 0) > sixtyDays) return false;
+        return true;
+    });
+
+    if (st === "Approved" || st === "Delivered") {
+        const brand = getNotifBrandName();
+        const approved = st === "Approved";
+        const phones = [];
+        [ord.userPhone, ord.phone].forEach(function (p) {
+            const c = normalizeBdPhone(p);
+            if (c && phones.indexOf(c) < 0) phones.push(c);
+        });
+        items.unshift({
+            id: autoId,
+            auto: true,
+            orderId: ord.id,
+            type: approved ? "order_approved" : "order_delivered",
+            audience: "all",
+            targetPhones: phones,
+            targetClientKey: ord.clientKey || "",
+            title: approved ? "অর্ডার কনফার্ম হয়েছে ✅" : "অর্ডার ডেলিভারি হয়েছে 🎉",
+            message: approved
+                ? `আপনার অর্ডার #${ord.id} অ্যাপ্রুভ করা হয়েছে। শীঘ্রই আপনার ঠিকানায় পাঠানো হবে।`
+                : `আপনার অর্ডার #${ord.id} ডেলিভারি হয়েছে। ${brand} থেকে কেনাকাটার জন্য ধন্যবাদ!`,
+            i18n: {
+                bn: {
+                    title: approved ? "অর্ডার কনফার্ম হয়েছে ✅" : "অর্ডার ডেলিভারি হয়েছে 🎉",
+                    message: approved
+                        ? `আপনার অর্ডার #${ord.id} অ্যাপ্রুভ করা হয়েছে। শীঘ্রই আপনার ঠিকানায় পাঠানো হবে।`
+                        : `আপনার অর্ডার #${ord.id} ডেলিভারি হয়েছে। ${brand} থেকে কেনাকাটার জন্য ধন্যবাদ!`
+                },
+                en: {
+                    title: approved ? "Order confirmed ✅" : "Order delivered 🎉",
+                    message: approved
+                        ? `Your order #${ord.id} has been approved. It will be shipped to you soon.`
+                        : `Your order #${ord.id} has been delivered. Thank you for shopping with ${brand}!`
+                }
+            },
+            expiry: "",
+            status: "published",
+            createdAt: now,
+            updatedAt: now
+        });
+    }
+    saveNotifItems(items);
+}
+
+/* updateOrderStatus (script.js) er upor wrapper */
+const __origUpdateOrderStatus9 = updateOrderStatus;
+updateOrderStatus = function (orderId, newStatus, customRejectReason = "") {
+    __origUpdateOrderStatus9(orderId, newStatus, customRejectReason);
+    try { createOrderStatusNotification(orderId); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   6) Init
+   --------------------------------------------------------------- */
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        /* Orders section khulle "dekha hoyeche" dhora hobe */
+        if (typeof openAdminSection === "function" && !openAdminSection.__oaWrapped) {
+            const orig = openAdminSection;
+            openAdminSection = function (tabId, sectionTitle) {
+                orig(tabId, sectionTitle);
+                if (tabId === "tab-orders") ackAllPendingOrders();
+            };
+            openAdminSection.__oaWrapped = true;
+        }
+        ensureOrderAlertStyles();
+        startOrderAlertEngine();
+        ensureAlertSettingsCard();
+        updateOrderCcBadge();
+        enrichOrderActionButtons();
+        checkNewOrders();
+    }, 120);
+});
