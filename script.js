@@ -10822,3 +10822,874 @@ window.addEventListener("load", function () {
 
 /* Cache theke page khular sathe sathe maintenance dekhano (flash komate) */
 try { applyMaintenanceOverlay(); } catch (e) {}
+/* =====================================================================
+   admin-fixes-12.js  -  Bug fix + notun feature
+   script.js er ekdom shesh e, admin-fixes-11.js code er NICHE paste korun.
+   Ager kono code muchben na.
+
+   Ja ja thik / notun hobe:
+   1) Analytics: kon product koto jon dekhse, koto bar, koto khon chilo - ekhon thikmoto ashbe
+      (ager bug: admin phone er visit gona hocchilo na, ar ghonta wise graph khali thakto)
+   2) Customer details e click korle oi user kon kon product dekhse, koto khon chilo - sundor design e
+   3) Order Approve / Delivered korle customer er bell e live notification
+      (customer er nijer phone e order status bodlalei notification toiri hoy)
+   4) Language: Bangla dile Bangla, English dile English - sob user er phone e live thakbe
+      (ager bug: Firebase e save hocchilo na, tai abar fire jeto)
+   5) Language tab e notun "Section-wise Language Control": kon section Bangla / English
+      / Auto hobe apni nijer moto thik korte parben
+   6) Maintenance mode live check + Firebase e save hoyeche kina bole dibe
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Common (ager patch na thakleo jeno kaj kore)
+   --------------------------------------------------------------- */
+function getNotifBrandName() {
+    const cfg = safeJsonParse("sw_config", {});
+    return cfg.brandName || "Glazed by K-Beauty";
+}
+
+function getPrintBrand() {
+    const cfg = safeJsonParse("sw_config", {});
+    const logoEl = document.getElementById("brand-logo");
+    let site = "";
+    try { site = location.origin + location.pathname.replace(/index\.html$/, ""); } catch (e) {}
+    return {
+        name: cfg.brandName || "Glazed by K-Beauty",
+        logo: cfg.logoUrl || (logoEl ? logoEl.src : ""),
+        phone: String(cfg.phone || "").replace(/[^0-9]/g, ""),
+        site: site
+    };
+}
+
+function firebaseReady12() {
+    return typeof firebaseInitialized !== "undefined" && firebaseInitialized && firebaseDb;
+}
+
+/* Purano inline code localStorage.setItem ke override kore rakhto, tai notun hook kaj korto na.
+   Oita sore dilam. */
+(function removeOldSetItemOverride() {
+    try {
+        if (Object.prototype.hasOwnProperty.call(window.localStorage, "setItem")) {
+            delete window.localStorage.setItem;
+        }
+    } catch (e) {}
+})();
+
+/* ---------------------------------------------------------------
+   1) Analytics fix
+   --------------------------------------------------------------- */
+/* Ekhon shudhu apni "Exclude this device" tick dile-i ei device er visit gona hobe na */
+function anIsAdminDevice() {
+    try { return localStorage.getItem("sw_an_exclude") === "1"; } catch (e) { return false; }
+}
+try { localStorage.removeItem("sw_admin_device"); } catch (e) {}
+
+/* queue flush: days/<date> ar onno path (clients, phones) dutoi support kore */
+function anFlush() {
+    if (!window.__anQueue || !window.__anQueue.length) return;
+    if (!(firebaseReady12() && window.firebase && window.firebase.database)) return;
+
+    const inc = function (n) { return window.firebase.database.ServerValue.increment(n); };
+    const buckets = {};
+    window.__anQueue.splice(0).forEach(function (e) {
+        const base = e.base || `days/${e.dateKey}`;
+        const b = buckets[base] = buckets[base] || { counts: {}, sets: {} };
+        Object.keys(e.counts || {}).forEach(function (p) { b.counts[p] = (b.counts[p] || 0) + e.counts[p]; });
+        Object.keys(e.sets || {}).forEach(function (p) { b.sets[p] = e.sets[p]; });
+    });
+
+    Object.keys(buckets).forEach(function (base) {
+        const upd = {};
+        Object.keys(buckets[base].counts).forEach(function (p) { upd[p] = inc(buckets[base].counts[p]); });
+        Object.keys(buckets[base].sets).forEach(function (p) { upd[p] = buckets[base].sets[p]; });
+        if (!Object.keys(upd).length) return;
+        try { firebaseDb.ref(`store_sync/analytics/${base}`).update(upd).catch(function () {}); } catch (e) {}
+    });
+}
+
+/* ekoi browser ekoi ghontay ekbar "visitor" */
+function anMarkHour(counts, now) {
+    const dk = anDateKey(now);
+    const hh = anHour(now);
+    const hourId = `${dk}:${hh}`;
+    let last = "";
+    try { last = localStorage.getItem("sw_an_hour") || ""; } catch (e) {}
+    if (last !== hourId) {
+        counts[`hours/${hh}`] = (counts[`hours/${hh}`] || 0) + 1;
+        try { localStorage.setItem("sw_an_hour", hourId); } catch (e) {}
+    }
+}
+
+function anTrackPage(pageKey) {
+    if (!pageKey || anIsAdminDevice()) return;
+    const now = Date.now();
+    if (window.__anLastPage === pageKey && now - (window.__anLastPageAt || 0) < 800) return;
+    window.__anLastPage = pageKey;
+    window.__anLastPageAt = now;
+    const counts = { pv: 1 };
+    counts[`pages/${pageKey}`] = 1;
+    counts[`hpv/${anHour(now)}`] = 1;
+    anMarkHour(counts, now);
+    anQueue({ dateKey: anDateKey(now), counts: counts, sets: {} });
+}
+
+function anHeartbeat(isFinal) {
+    if (anIsAdminDevice()) return;
+    const now = Date.now();
+    const dk = anDateKey(now);
+    const counts = {};
+    const sess = window.__anSession;
+
+    if (!sess.started) {
+        sess.started = true;
+        sess.lastBeat = now;
+        counts["sessions"] = 1;
+    }
+    let lastDay = "";
+    try { lastDay = localStorage.getItem("sw_an_day") || ""; } catch (e) {}
+    if (lastDay !== dk) {
+        counts["visitors"] = 1;
+        try { localStorage.setItem("sw_an_day", dk); } catch (e) {}
+    }
+    if (!document.hidden) anMarkHour(counts, now);
+
+    const delta = Math.round(Math.min(60, Math.max(0, (now - sess.lastBeat) / 1000)));
+    if (delta > 0 && (!document.hidden || isFinal)) counts["dur"] = delta;
+    sess.lastBeat = now;
+    if (Object.keys(counts).length) anQueue({ dateKey: dk, counts: counts, sets: {} });
+    try { anLinkUser(); } catch (e) {}
+}
+
+/* Product dekha + koto khon dekhse */
+function anCloseProductView() {
+    const o = window.__anProdOpen;
+    if (!o) return;
+    window.__anProdOpen = null;
+    const now = Date.now();
+    const dur = Math.round(Math.min(600, Math.max(0, (now - o.at) / 1000)));
+    if (dur < 1) return;
+    const ck = getUniqueClientKey();
+    const c1 = {}; c1[`products/${o.id}/dur`] = dur;
+    anQueue({ dateKey: anDateKey(o.at), counts: c1, sets: {} });
+    const c2 = {}; c2[`products/${o.id}/dur`] = dur;
+    anQueue({ base: `clients/${ck}`, counts: c2, sets: {} });
+}
+
+function anTrackProduct(prod) {
+    if (!prod || prod.id === undefined || anIsAdminDevice()) return;
+    anCloseProductView();
+    const now = Date.now();
+    const dk = anDateKey(now);
+    const ck = getUniqueClientKey();
+    const name = String(prod.name || "").slice(0, 120);
+
+    const counts = {};
+    const sets = {};
+    counts[`products/${prod.id}/views`] = 1;
+    sets[`products/${prod.id}/name`] = name;
+
+    let seen = {};
+    try { seen = JSON.parse(localStorage.getItem("sw_an_prod_" + dk) || "{}"); } catch (e) {}
+    if (!seen[prod.id]) {
+        seen[prod.id] = 1;
+        counts[`products/${prod.id}/viewers`] = 1;
+        try { localStorage.setItem("sw_an_prod_" + dk, JSON.stringify(seen)); } catch (e) {}
+    }
+    anQueue({ dateKey: dk, counts: counts, sets: sets });
+
+    const c2 = {}; const s2 = {};
+    c2[`products/${prod.id}/views`] = 1;
+    s2[`products/${prod.id}/name`] = name;
+    s2[`products/${prod.id}/last`] = now;
+    anQueue({ base: `clients/${ck}`, counts: c2, sets: s2 });
+
+    window.__anProdOpen = { id: prod.id, name: name, at: now };
+}
+
+/* login kora user ke tar phone/browser er sathe jure rakha */
+function anLinkUser() {
+    if (!(typeof currentUser !== "undefined" && currentUser && currentUser.phone)) return;
+    const phone = normalizeBdPhone(currentUser.phone);
+    if (!phone) return;
+    const ck = getUniqueClientKey();
+    const marker = "sw_an_link_" + phone;
+    let linked = "";
+    try { linked = localStorage.getItem(marker) || ""; } catch (e) {}
+    if (linked === ck) return;
+    const sets = {}; sets[ck] = true;
+    anQueue({ base: `phones/${phone}`, counts: {}, sets: sets });
+    try { localStorage.setItem(marker, ck); } catch (e) {}
+}
+
+const __origSetViewVisibility12 = setViewVisibility;
+setViewVisibility = function (activeViewId) {
+    if (activeViewId !== "product-details-view") { try { anCloseProductView(); } catch (e) {} }
+    __origSetViewVisibility12(activeViewId);
+};
+document.addEventListener("visibilitychange", function () { if (document.hidden) anCloseProductView(); });
+window.addEventListener("pagehide", function () { anCloseProductView(); });
+
+const __origCheckAuthUIState12 = checkAuthUIState;
+checkAuthUIState = function () {
+    __origCheckAuthUIState12();
+    try { anLinkUser(); } catch (e) {}
+};
+
+/* Aggregation e product er "dur" (shomoy) ar jora holo */
+function anAggregate(days) {
+    const agg = { visitors: 0, pv: 0, sessions: 0, dur: 0, pages: {}, products: {}, series: [], hours: null };
+    days.forEach(function (d) {
+        const x = d.data || {};
+        agg.visitors += anNum(x.visitors);
+        agg.pv += anNum(x.pv);
+        agg.sessions += anNum(x.sessions);
+        agg.dur += anNum(x.dur);
+        const pages = x.pages || {};
+        Object.keys(pages).forEach(function (k) { agg.pages[k] = (agg.pages[k] || 0) + anNum(pages[k]); });
+        const prods = x.products || {};
+        Object.keys(prods).forEach(function (id) {
+            const p = prods[id];
+            if (!p || typeof p !== "object") return;
+            const cur = agg.products[id] = agg.products[id] || { views: 0, viewers: 0, dur: 0, name: "" };
+            cur.views += anNum(p.views);
+            cur.viewers += anNum(p.viewers);
+            cur.dur += anNum(p.dur);
+            if (p.name) cur.name = p.name;
+        });
+        agg.series.push({ key: d.key, value: anNum(x.visitors) });
+        if (days.length === 1) agg.hours = x.hours || {};
+    });
+    return agg;
+}
+
+function renderAnProductsList(agg) {
+    const box = document.getElementById("an-products");
+    if (!box) return;
+    const ids = Object.keys(agg.products).sort(function (a, b) {
+        return agg.products[b].viewers - agg.products[a].viewers || agg.products[b].views - agg.products[a].views;
+    }).slice(0, 10);
+    if (!ids.length) {
+        box.innerHTML = `<div class="an-empty">এখনো কোনো প্রোডাক্ট ভিউ ডাটা নেই। কেউ প্রোডাক্ট খুললেই এখানে দেখা যাবে।</div>`;
+        return;
+    }
+    const top = Math.max(agg.products[ids[0]].viewers, 1);
+    box.innerHTML = ids.map(function (id) {
+        const p = agg.products[id];
+        const live = (Array.isArray(allProducts) ? allProducts : []).find(function (x) { return String(x.id) === String(id); });
+        const img = live && live.img ? live.img : "";
+        const name = (live && live.name) || p.name || `Product #${id}`;
+        const avg = p.views ? formatDurationHuman(Math.round(p.dur / p.views)) : "0s";
+        return `<div class="an-prod">
+            ${img ? `<img src="${escapeHtmlAttr(img)}" alt="" onerror="this.style.visibility='hidden'">` : `<img alt="" style="visibility:hidden;">`}
+            <div class="an-prod-main">
+                <div class="an-bar-top"><b style="font-size:0.9rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtmlAttr(name)}</b><span style="white-space:nowrap;">${anFmt(p.viewers)} jon · ${anFmt(p.views)} bar</span></div>
+                <div class="an-bar"><span style="width:${Math.max(4, Math.round((p.viewers * 100) / top))}%;"></span></div>
+                <div style="font-size:0.72rem; color:#9ca3af; margin-top:4px;">Gor-e koto khon: <b style="color:#6b7280;">${escapeHtmlAttr(avg)}</b> (proti bar) · Mot: ${escapeHtmlAttr(formatDurationHuman(p.dur))}</div>
+            </div>
+        </div>`;
+    }).join("");
+}
+
+const __origRenderAnalytics12 = renderAnalytics;
+renderAnalytics = function (agg, days) {
+    __origRenderAnalytics12(agg, days);
+    try { renderAnProductsList(agg); } catch (e) {}
+};
+
+/* "Exclude this device" tick box */
+function addAnalyticsExtras() {
+    const note = document.getElementById("an-note");
+    if (!note || document.getElementById("an-exclude-row")) return;
+    const row = document.createElement("div");
+    row.id = "an-exclude-row";
+    row.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; padding:10px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:12px; font-size:0.8rem; color:#475569;";
+    row.innerHTML = `<span>Ei device (amar phone) er visit gona hobe na</span><input type="checkbox" id="an-exclude" ${anIsAdminDevice() ? "checked" : ""}>`;
+    note.parentNode.insertBefore(row, note);
+    document.getElementById("an-exclude").addEventListener("change", function () {
+        try { localStorage.setItem("sw_an_exclude", this.checked ? "1" : "0"); } catch (e) {}
+    });
+}
+const __origEnsureAnalyticsPane12 = ensureAnalyticsPane;
+ensureAnalyticsPane = function () {
+    __origEnsureAnalyticsPane12();
+    try { addAnalyticsExtras(); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   2) Customer details e: kon product dekhse, koto khon
+   --------------------------------------------------------------- */
+function ensureUserActStyles() {
+    if (document.getElementById("uact-styles")) return;
+    const st = document.createElement("style");
+    st.id = "uact-styles";
+    st.textContent = `
+        .uact-card { margin-top: 12px; padding: 12px; background: linear-gradient(180deg, #fff7fb, #fff); border: 1px solid #fbcfe8; border-radius: 14px; box-sizing: border-box; }
+        .uact-title { font-size: 0.86rem; font-weight: 800; color: #9d174d; display: flex; align-items: center; gap: 7px; margin-bottom: 8px; }
+        .uact-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+        .uact-chip { background: #fdf2f8; border: 1px solid #fbcfe8; color: #9d174d; font-size: 0.7rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; }
+        .uact-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px dashed #fce7f3; }
+        .uact-row img { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; background: #fce7f3; flex-shrink: 0; }
+        .uact-main { min-width: 0; flex: 1; }
+        .uact-main b { display: block; font-size: 0.8rem; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .uact-main span { display: block; font-size: 0.7rem; color: #64748b; margin-top: 2px; }
+        .uact-time { font-size: 0.78rem; font-weight: 800; color: #be185d; white-space: nowrap; }
+        .uact-empty { font-size: 0.78rem; color: #94a3b8; text-align: center; padding: 10px 0; }
+    `;
+    document.head.appendChild(st);
+}
+
+function enhanceUserDetailsModal(userKey) {
+    const modal = document.getElementById("admin-user-details-modal");
+    if (!modal) return;
+    const users = safeJsonParse("sw_users", []);
+    const user = (Array.isArray(users) ? users : []).find(function (u, idx) {
+        const cleanP = normalizeBdPhone(u.phone);
+        return (cleanP || String(u.id || idx)) === String(userKey);
+    });
+    if (!user) return;
+    const phone = normalizeBdPhone(user.phone);
+    if (!phone) return;
+
+    ensureUserActStyles();
+    const closeBtns = modal.querySelectorAll('button[onclick="closeAdminUserDetailsModal()"]');
+    const lastClose = closeBtns[closeBtns.length - 1];
+    if (!lastClose || !lastClose.parentNode) return;
+    if (modal.querySelector(".uact-card")) return;
+
+    const card = document.createElement("div");
+    card.className = "uact-card";
+    card.innerHTML = `<div class="uact-title"><i class="fa-solid fa-bag-shopping"></i> Activity &amp; Products</div><div class="uact-empty">Loading…</div>`;
+    lastClose.parentNode.insertBefore(card, lastClose);
+
+    loadUserActivity(phone).then(function (info) {
+        const prods = info.products;
+        const chips = `
+            <div class="uact-chips">
+                <span class="uact-chip">Visits: ${info.sessions}</span>
+                <span class="uact-chip">Time on site: ${escapeHtmlAttr(formatDurationHuman(info.siteSec))}</span>
+                <span class="uact-chip">Products viewed: ${prods.length}</span>
+            </div>`;
+        const rows = prods.length ? prods.map(function (p) {
+            const live = (Array.isArray(allProducts) ? allProducts : []).find(function (x) { return String(x.id) === String(p.id); });
+            const img = live && live.img ? live.img : "";
+            const name = (live && live.name) || p.name || `Product #${p.id}`;
+            return `<div class="uact-row">
+                ${img ? `<img src="${escapeHtmlAttr(img)}" alt="" onerror="this.style.visibility='hidden'">` : `<img alt="" style="visibility:hidden;">`}
+                <div class="uact-main"><b>${escapeHtmlAttr(name)}</b><span>${p.views} bar dekhse${p.last ? " · last: " + escapeHtmlAttr(formatReadableOrderDate(p.last)) : ""}</span></div>
+                <div class="uact-time">${escapeHtmlAttr(formatDurationHuman(p.dur))}</div>
+            </div>`;
+        }).join("") : `<div class="uact-empty">এখনো কোনো প্রোডাক্ট দেখেনি।<br><small>(এই আপডেটের পর থেকে ডাটা জমা হবে)</small></div>`;
+        card.innerHTML = `<div class="uact-title"><i class="fa-solid fa-bag-shopping"></i> Activity &amp; Products</div>${chips}${rows}`;
+    }).catch(function () {
+        card.innerHTML = `<div class="uact-title"><i class="fa-solid fa-bag-shopping"></i> Activity &amp; Products</div><div class="uact-empty">ডাটা লোড করা যায়নি।</div>`;
+    });
+}
+
+function loadUserActivity(phone) {
+    const keys = new Set();
+    let sessions = 0, siteSec = 0;
+
+    const actMap = safeJsonParse("sw_user_activity", {});
+    Object.values(actMap || {}).forEach(function (a) {
+        if (a && typeof a === "object" && normalizeBdPhone(a.phone) === phone) {
+            if (a.clientKey) keys.add(String(a.clientKey));
+            sessions++;
+            siteSec += anNum(a.durationSec);
+        }
+    });
+    const orders = safeJsonParse("sw_orders", []);
+    (Array.isArray(orders) ? orders : []).forEach(function (o) {
+        if (o && (normalizeBdPhone(o.userPhone) === phone || normalizeBdPhone(o.phone) === phone) && o.clientKey) keys.add(String(o.clientKey));
+    });
+
+    const finish = function () {
+        const merged = {};
+        return Promise.all(Array.from(keys).map(function (ck) {
+            return firebaseDb.ref(`store_sync/analytics/clients/${ck}/products`).once("value").then(function (s) { return s.val(); }).catch(function () { return null; });
+        })).then(function (list) {
+            list.forEach(function (obj) {
+                if (!obj) return;
+                Object.keys(obj).forEach(function (id) {
+                    const p = obj[id];
+                    if (!p || typeof p !== "object") return;
+                    const cur = merged[id] = merged[id] || { id: id, views: 0, dur: 0, last: 0, name: "" };
+                    cur.views += anNum(p.views);
+                    cur.dur += anNum(p.dur);
+                    cur.last = Math.max(cur.last, anNum(p.last));
+                    if (p.name) cur.name = p.name;
+                });
+            });
+            const products = Object.keys(merged).map(function (k) { return merged[k]; }).sort(function (a, b) { return b.dur - a.dur || b.views - a.views; });
+            return { products: products, sessions: sessions, siteSec: siteSec };
+        });
+    };
+
+    if (!firebaseReady12()) return Promise.resolve({ products: [], sessions: sessions, siteSec: siteSec });
+    return firebaseDb.ref(`store_sync/analytics/phones/${phone}`).once("value").then(function (s) {
+        const v = s.val();
+        if (v && typeof v === "object") Object.keys(v).forEach(function (k) { keys.add(k); });
+    }).catch(function () {}).then(finish);
+}
+
+const __origOpenAdminUserDetailsModal12 = openAdminUserDetailsModal;
+openAdminUserDetailsModal = function (userKey) {
+    __origOpenAdminUserDetailsModal12(userKey);
+    try { enhanceUserDetailsModal(userKey); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   3) Order Approve / Delivered -> customer er bell e live notification
+      (customer er nijer phone e order status bodlalei toiri hoy)
+   --------------------------------------------------------------- */
+function localizeNotif(n) {
+    if (!n || !n.i18n) return n;
+    const lang = (typeof getLangCode === "function" && getLangCode() === "en") ? "en" : "bn";
+    const pack = n.i18n[lang];
+    if (!pack) return n;
+    return Object.assign({}, n, { title: pack.title || n.title, message: pack.message || n.message });
+}
+
+function getLocalNotifs() {
+    const arr = safeJsonParse("sw_local_notifs", []);
+    return Array.isArray(arr) ? arr : [];
+}
+
+function checkOrderStatusChanges() {
+    if (window.__adminSessionActive) return;
+    let orders = [];
+    try { orders = getOrdersForCurrentViewer(); } catch (e) { return; }
+    if (!Array.isArray(orders)) return;
+
+    const savedSeen = safeJsonParse("sw_order_status_seen", null);
+    const map = savedSeen && typeof savedSeen === "object" ? savedSeen : {};
+    const first = savedSeen === null;
+    const local = getLocalNotifs();
+    let changed = false;
+    const now = Date.now();
+    const brand = getNotifBrandName();
+
+    orders.forEach(function (o) {
+        const st = normalizeOrderStatus(o.status);
+        const prev = map[o.id];
+        if (prev === undefined) {
+            map[o.id] = st;
+            changed = true;
+            return;
+        }
+        if (prev === st) return;
+        map[o.id] = st;
+        changed = true;
+        if (first || (st !== "Approved" && st !== "Delivered")) return;
+
+        const approved = st === "Approved";
+        const id = `local_${o.id}_${st}`;
+        if (local.some(function (n) { return n.id === id; })) return;
+        local.unshift({
+            id: id,
+            local: true,
+            orderId: o.id,
+            type: approved ? "order_approved" : "order_delivered",
+            audience: "all",
+            title: approved ? "অর্ডার কনফার্ম হয়েছে ✅" : "অর্ডার ডেলিভারি হয়েছে 🎉",
+            message: approved
+                ? `আপনার অর্ডার #${o.id} অ্যাপ্রুভ করা হয়েছে। শীঘ্রই আপনার ঠিকানায় পাঠানো হবে।`
+                : `আপনার অর্ডার #${o.id} ডেলিভারি হয়েছে। ${brand} থেকে কেনাকাটার জন্য ধন্যবাদ!`,
+            i18n: {
+                bn: {
+                    title: approved ? "অর্ডার কনফার্ম হয়েছে ✅" : "অর্ডার ডেলিভারি হয়েছে 🎉",
+                    message: approved
+                        ? `আপনার অর্ডার #${o.id} অ্যাপ্রুভ করা হয়েছে। শীঘ্রই আপনার ঠিকানায় পাঠানো হবে।`
+                        : `আপনার অর্ডার #${o.id} ডেলিভারি হয়েছে। ${brand} থেকে কেনাকাটার জন্য ধন্যবাদ!`
+                },
+                en: {
+                    title: approved ? "Order confirmed ✅" : "Order delivered 🎉",
+                    message: approved
+                        ? `Your order #${o.id} has been approved. It will be shipped to you soon.`
+                        : `Your order #${o.id} has been delivered. Thank you for shopping with ${brand}!`
+                }
+            },
+            expiry: "",
+            status: "published",
+            createdAt: now,
+            updatedAt: now
+        });
+        window.__newLocalNotif = true;
+    });
+
+    if (changed) {
+        try { localStorage.setItem("sw_order_status_seen", JSON.stringify(map)); } catch (e) {}
+    }
+    if (window.__newLocalNotif) {
+        window.__newLocalNotif = false;
+        try { localStorage.setItem("sw_local_notifs", JSON.stringify(local.slice(0, 50))); } catch (e) {}
+        try { onNotificationsChanged(true); } catch (e) {}
+    }
+}
+
+/* Bell e: admin er toiri notification + customer er nijer device er order notification */
+const __origGetVisibleNotifs12 = getVisibleNotifs;
+getVisibleNotifs = function () {
+    const base = __origGetVisibleNotifs12().filter(function (n) { return !n.auto; });
+    const mine = getLocalNotifs().map(localizeNotif);
+    return base.concat(mine).sort(function (a, b) {
+        return Number(b.updatedAt || b.createdAt || 0) - Number(a.updatedAt || a.createdAt || 0);
+    });
+};
+
+/* Admin side theke ar alada notification pathano hobe na (duplicate hoto); purano ta muche dibe */
+createOrderStatusNotification = function (orderId) {
+    const autoId = `auto_${orderId}`;
+    const items = getNotifStore();
+    if (items.some(function (n) { return n.id === autoId; })) {
+        saveNotifItems(items.filter(function (n) { return n.id !== autoId; }));
+    }
+};
+
+window.addEventListener("firebase:synced", function (e) {
+    if (e && e.detail && e.detail.key === "sw_orders") checkOrderStatusChanges();
+});
+setInterval(checkOrderStatusChanges, 15000);
+window.addEventListener("load", function () { setTimeout(checkOrderStatusChanges, 1800); });
+const __origCheckAuthUIState12b = checkAuthUIState;
+checkAuthUIState = function () {
+    __origCheckAuthUIState12b();
+    try { setTimeout(checkOrderStatusChanges, 300); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   4) Language: live save (Firebase) + section-wise control
+   --------------------------------------------------------------- */
+function pushToFirebaseWithResult(path, value, label) {
+    if (!firebaseReady12()) {
+        showSuccessModal("সতর্কতা!", `${label} শুধু এই ডিভাইসে সেভ হয়েছে (Firebase কানেক্ট হয়নি)। ইন্টারনেট চেক করে আবার চেষ্টা করুন।`, null, true);
+        return Promise.resolve(false);
+    }
+    return firebaseDb.ref(path).set(sanitizeForFirebase(value)).then(function () { return true; }).catch(function (err) {
+        showSuccessModal("ত্রুটি!", `${label} Firebase এ সেভ হয়নি: ${(err && err.message) || "permission error"}`, null, true);
+        return false;
+    });
+}
+
+/* Site language (Whole site) */
+function hookLanguagePush() {
+    if (typeof setSiteLanguage === "function" && !setSiteLanguage.__push12) {
+        const orig = setSiteLanguage;
+        setSiteLanguage = function (langCode) {
+            orig(langCode);
+            if (window.__adminSessionActive) {
+                const lang = langCode === "en" ? "en" : "bn";
+                pushToFirebaseWithResult("store_sync/sw_site_lang", lang, "ভাষা");
+            }
+        };
+        setSiteLanguage.__push12 = true;
+    }
+    if (typeof applySectionFontStyle === "function" && !applySectionFontStyle.__push12) {
+        const origF = applySectionFontStyle;
+        applySectionFontStyle = function (sectionKey, styleValue) {
+            origF(sectionKey, styleValue);
+            if (window.__adminSessionActive && firebaseReady12()) {
+                try {
+                    const saved = JSON.parse(localStorage.getItem("sw_section_font_styles") || "{}");
+                    firebaseDb.ref("store_sync/sw_section_font_styles").set(sanitizeForFirebase(saved)).catch(function () {});
+                } catch (e) {}
+            }
+        };
+        applySectionFontStyle.__push12 = true;
+    }
+}
+
+/* Section-wise language */
+const LANG_SECTIONS = [
+    ["categories", "Categories (ক্যাটাগরি নাম)"],
+    ["auth", "Login / Signup"],
+    ["account", "My Account (Profile, Address, Wishlist)"],
+    ["orders", "Orders History & Payment"],
+    ["support", "Support (Help & Contact)"],
+    ["header", "Top bar, Search & Menu"],
+    ["nav", "Bottom Menu (Home, Brand, Cart)"],
+    ["checkout", "Cart & Checkout"],
+    ["footer", "Footer"]
+];
+
+function getLangSections() {
+    const s = safeJsonParse("sw_lang_sections", {});
+    return s && typeof s === "object" ? s : {};
+}
+
+function getSectionLang(section) {
+    const v = getLangSections()[section];
+    return v === "bn" || v === "en" ? v : getLangCode();
+}
+
+function sectionOfElement(el) {
+    if (!el || !el.closest) return "general";
+    if (el.closest("#social-support-section, #ac-pane-support")) return "support";
+    if (el.closest("#ac-pane-orders, #ac-pane-payments, #user-order-details-modal")) return "orders";
+    if (el.closest("#auth-container")) return "auth";
+    if (el.closest("#account-view")) return "account";
+    if (el.closest("#categories-view")) return "categories";
+    if (el.closest("#checkout-view, #cart-sidebar")) return "checkout";
+    if (el.closest(".bottom-nav")) return "nav";
+    if (el.closest("footer")) return "footer";
+    if (el.closest(".top-bar, .header, #mobile-menu-drawer")) return "header";
+    return "general";
+}
+
+/* Category nam: ekhon "categories" section er language onujayi */
+function getDisplayCategoryName(rawCatName) {
+    const clean = String(rawCatName || "").trim();
+    if (!clean) return "";
+    const lang = getSectionLang("categories");
+
+    const custom = getCatTranslationsMap()[clean];
+    if (custom && custom[lang]) return custom[lang];
+
+    const fromDict = dictCategoryLookup(clean, lang);
+    if (fromDict) return fromDict;
+
+    const hasBangla = /[\u0980-\u09FF]/.test(clean);
+    if (lang === "en" && !hasBangla) return clean.charAt(0).toUpperCase() + clean.slice(1);
+    return clean;
+}
+
+/* Text translator: proti section nijer language e */
+function translateScopeNow(root) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+
+    nodes.forEach(function (node) {
+        const parent = node.parentElement;
+        if (!parent) return;
+        const tag = parent.tagName;
+        if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEXTAREA" || tag === "OPTION") return;
+        const raw = node.nodeValue;
+        const trimmed = raw.replace(/\s+/g, " ").trim();
+        if (!trimmed) return;
+        const out = translateLangString(trimmed, getSectionLang(sectionOfElement(parent)));
+        if (out !== trimmed) {
+            const lead = (raw.match(/^\s*/) || [""])[0];
+            const tail = (raw.match(/\s*$/) || [""])[0];
+            node.nodeValue = lead + out + tail;
+        }
+    });
+
+    root.querySelectorAll("[placeholder], [title]").forEach(function (el) {
+        const lang = getSectionLang(sectionOfElement(el));
+        ["placeholder", "title"].forEach(function (attr) {
+            const val = el.getAttribute(attr);
+            if (!val) return;
+            const out = translateLangString(val.trim(), lang);
+            if (out !== val.trim()) el.setAttribute(attr, out);
+        });
+    });
+}
+
+/* data-i18n wala jinis gulo (top bar, nav, cart, checkout, footer, login...) section onujayi */
+function applySectionOverrides() {
+    if (typeof SITE_TRANSLATIONS !== "object") return;
+    const g = getLangCode();
+    document.querySelectorAll("[data-i18n]").forEach(function (el) {
+        const lang = getSectionLang(sectionOfElement(el));
+        if (lang === g) return;
+        const dict = SITE_TRANSLATIONS[lang];
+        const key = el.getAttribute("data-i18n");
+        if (dict && dict[key] !== undefined && el.innerText !== dict[key]) el.innerText = dict[key];
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach(function (el) {
+        const lang = getSectionLang(sectionOfElement(el));
+        if (lang === g) return;
+        const dict = SITE_TRANSLATIONS[lang];
+        const key = el.getAttribute("data-i18n-placeholder");
+        if (dict && dict[key] !== undefined) el.setAttribute("placeholder", dict[key]);
+    });
+}
+
+function applyAllLanguageNow() {
+    try { if (typeof applySiteLanguageUI === "function") applySiteLanguageUI(getLangCode()); } catch (e) {}
+    try { applySectionOverrides(); } catch (e) {}
+    try { refreshLanguageDependentUI(); } catch (e) {}
+}
+
+function renderLangSectionControl(force) {
+    const tab = document.getElementById("tab-language");
+    if (!tab) return;
+    const saved = getLangSections();
+    const sig = JSON.stringify(saved);
+    const existing = document.getElementById("lsc-card");
+    if (!force && existing && window.__lscSig === sig) return;
+    if (existing && !force && isAdminTypingNow && isAdminTypingNow()) return;
+
+    window.__lscDraft = Object.assign({}, saved);
+    const rows = LANG_SECTIONS.map(function (s) {
+        const cur = saved[s[0]] === "bn" || saved[s[0]] === "en" ? saved[s[0]] : "auto";
+        const seg = ["auto", "bn", "en"].map(function (v) {
+            const label = v === "auto" ? "Auto" : (v === "bn" ? "বাংলা" : "English");
+            return `<button type="button" data-v="${v}" class="${cur === v ? "on" : ""}">${label}</button>`;
+        }).join("");
+        return `<div class="lsc-row"><span>${escapeHtmlAttr(s[1])}</span><div class="lsc-seg" data-sec="${s[0]}">${seg}</div></div>`;
+    }).join("");
+
+    const html = `
+        <div class="prod-step-title"><i class="fa-solid fa-sliders"></i> Section-wise Language Control</div>
+        <div style="font-size:0.78rem; color:#64748b; line-height:1.55; margin-bottom:6px;">
+            Je section er jonno <b>বাংলা</b> ba <b>English</b> bachbhen, shudhu sei section oi language e dekhabe.
+            <b>Auto</b> mane upore "Site Language Change" er language follow korbe. Save korle sob user er phone e live update hobe.
+        </div>
+        ${rows}
+        <button type="button" class="acc-submit-btn" id="lsc-save" style="margin-top:12px;"><i class="fa-solid fa-floppy-disk"></i> Save Language Settings</button>
+    `;
+
+    if (!document.getElementById("lsc-styles")) {
+        const st = document.createElement("style");
+        st.id = "lsc-styles";
+        st.textContent = `
+            .lsc-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 0; border-top: 1px dashed #e2e8f0; flex-wrap: wrap; }
+            .lsc-row > span { font-size: 0.82rem; font-weight: 700; color: #0f172a; min-width: 0; flex: 1 1 150px; }
+            .lsc-seg { display: inline-flex; background: #f1f5f9; border-radius: 999px; padding: 3px; gap: 2px; }
+            .lsc-seg button { border: none; background: transparent; padding: 6px 11px; border-radius: 999px; font-size: 0.74rem; font-weight: 800; color: #64748b; cursor: pointer; font-family: inherit; }
+            .lsc-seg button.on { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; box-shadow: 0 3px 8px rgba(216, 27, 122, 0.3); }
+        `;
+        document.head.appendChild(st);
+    }
+
+    let card = existing;
+    if (!card) {
+        card = document.createElement("div");
+        card.id = "lsc-card";
+        card.className = "prod-form-card";
+        card.style.marginTop = "12px";
+        tab.appendChild(card);
+        /* script.js er language tab click handler ei card er click dhorbe na */
+        card.addEventListener("click", function (e) { e.stopPropagation(); });
+    }
+    card.innerHTML = html;
+    window.__lscSig = sig;
+
+    card.querySelectorAll(".lsc-seg").forEach(function (seg) {
+        seg.querySelectorAll("button").forEach(function (b) {
+            b.addEventListener("click", function () {
+                seg.querySelectorAll("button").forEach(function (x) { x.classList.remove("on"); });
+                b.classList.add("on");
+                window.__lscDraft[seg.getAttribute("data-sec")] = b.getAttribute("data-v");
+            });
+        });
+    });
+    document.getElementById("lsc-save").addEventListener("click", saveLangSections);
+}
+
+function saveLangSections() {
+    const payload = {};
+    LANG_SECTIONS.forEach(function (s) {
+        const v = (window.__lscDraft || {})[s[0]];
+        payload[s[0]] = v === "bn" || v === "en" ? v : "auto";
+    });
+    try { localStorage.setItem("sw_lang_sections", JSON.stringify(payload)); } catch (e) {}
+    window.__lscSig = "";
+    applyAllLanguageNow();
+    pushToFirebaseWithResult("store_sync/sw_lang_sections", payload, "ভাষার সেটিংস").then(function (ok) {
+        if (ok) showSuccessModal("সফলভাবে সেভ হয়েছে!", "Section অনুযায়ী ভাষা সেভ হয়েছে। সব user এর phone এ লাইভ আপডেট হবে।");
+    });
+    renderLangSectionControl(true);
+}
+
+function attachLangSectionsListener() {
+    if (!firebaseReady12()) { setTimeout(attachLangSectionsListener, 700); return; }
+    if (window.__lscListener) return;
+    window.__lscListener = true;
+    firebaseDb.ref("store_sync/sw_lang_sections").on("value", function (snap) {
+        const val = snap.val();
+        if (val === null || val === undefined || typeof val !== "object") return;
+        try {
+            if (typeof __nativeProtoSetItem === "function") __nativeProtoSetItem.call(window.localStorage, "sw_lang_sections", JSON.stringify(val));
+            else localStorage.setItem("sw_lang_sections", JSON.stringify(val));
+        } catch (e) {}
+        window.__lscSig = "";
+        applyAllLanguageNow();
+        try { renderLangSectionControl(false); } catch (e) {}
+    });
+}
+
+const __origRenderAdminDashboardData12 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData12();
+    try { renderLangSectionControl(false); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   5) Maintenance: Firebase save result bole dibe + brand fallback
+   --------------------------------------------------------------- */
+function buildMaintenanceHtml(m) {
+    const brand = getPrintBrand();
+    const wa = brand.phone ? `<a class="mtv-contact" href="https://wa.me/${escapeHtmlAttr(brand.phone)}" target="_blank" rel="noopener">💬 WhatsApp Support</a>` : "";
+    return `
+    <div class="mtv-card">
+        <div class="mtv-head"><div class="mtv-logo">${brand.logo ? `<img src="${escapeHtmlAttr(brand.logo)}" alt="" onerror="this.style.display='none'">` : `<b>${escapeHtmlAttr(brand.name)}</b>`}</div></div>
+        <div class="mtv-body">
+            <div class="mtv-ill">${MT_ILLUSTRATION}</div>
+            <span class="mtv-pill">UNDER MAINTENANCE</span>
+            <div class="mtv-title">We'll Be Back Soon!</div>
+            <p class="mtv-msg">${escapeHtmlAttr(m.message)}</p>
+            <div class="mtv-eta">
+                <div class="mtv-eta-t"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> Estimated Return</div>
+                <div class="mtv-eta-v">${escapeHtmlAttr(m.returnText || "Coming Soon")}</div>
+            </div>
+            <div class="mtv-thanks">Thank you for your patience ❤️</div>
+            ${wa}
+        </div>
+        <div class="mtv-foot" id="mtv-foot">© ${escapeHtmlAttr(brand.name)}</div>
+        <div class="mtv-admin" id="mtv-admin">
+            <input type="password" id="mtv-pass" placeholder="Admin password">
+            <button type="button" id="mtv-go">Enter</button>
+            <small id="mtv-err"></small>
+        </div>
+    </div>`;
+}
+
+function saveMaintenanceSettings() {
+    const next = {
+        on: document.getElementById("mt-toggle").checked,
+        message: document.getElementById("mt-msg").value.trim() || MT_DEFAULT_MSG,
+        returnText: document.getElementById("mt-return").value.trim()
+    };
+    const wasOn = getMaintenance().on;
+    const doSave = function () {
+        const payload = { on: next.on, message: next.message, returnText: next.returnText, updatedAt: Date.now() };
+        try { localStorage.setItem("sw_maintenance", JSON.stringify(payload)); } catch (e) {}
+        applyMaintenanceOverlay();
+        updateMaintenanceCardBadge();
+        pushToFirebaseWithResult("store_sync/sw_maintenance", payload, "Maintenance সেটিংস").then(function (ok) {
+            if (ok) {
+                showSuccessModal(next.on ? "Maintenance চালু!" : "সাইট লাইভ!", next.on ? "ওয়েবসাইট এখন সবার জন্য বন্ধ (সব ফোনে লাইভ)। শুধু আপনি Admin হিসেবে ঢুকতে পারবেন।" : "ওয়েবসাইট আবার সবার জন্য চালু হয়েছে।");
+            }
+        });
+    };
+    if (next.on && !wasOn && typeof ntfConfirm === "function") {
+        ntfConfirm("Maintenance চালু করবেন?", "চালু করলে ওয়েবসাইট সব ভিজিটরের জন্য সাথে সাথে বন্ধ হয়ে যাবে।", "Turn ON", doSave, "pink");
+    } else {
+        doSave();
+    }
+}
+
+/* ---------------------------------------------------------------
+   6) Init (page load er por)
+   --------------------------------------------------------------- */
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        hookLanguagePush();
+
+        /* applySiteLanguageUI er upor section override */
+        if (typeof applySiteLanguageUI === "function" && !applySiteLanguageUI.__sec12) {
+            const orig = applySiteLanguageUI;
+            applySiteLanguageUI = function (code) {
+                orig(code);
+                try { applySectionOverrides(); } catch (e) {}
+            };
+            applySiteLanguageUI.__sec12 = true;
+        }
+        applyAllLanguageNow();
+        renderLangSectionControl(false);
+        attachLangSectionsListener();
+    }, 400);
+});
