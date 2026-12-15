@@ -11693,3 +11693,1044 @@ window.addEventListener("load", function () {
         attachLangSectionsListener();
     }, 400);
 });
+/* =====================================================================
+   admin-fixes-13.js  -  Discount Offer Timer (ঘণ্টা / দিন)
+   script.js er ekdom shesh e, admin-fixes-12.js code er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+
+   Ja ja hobe:
+   1) Admin > Discounts e proti product er niche "অফার কতক্ষণ থাকবে" box
+      (ঘণ্টা / দিন, quick button: 6h, 12h, 24h, 2d, 3d, 7d)
+   2) Upore ekta "সব ডিসকাউন্ট প্রোডাক্টে একসাথে টাইমার" card
+   3) Customer er product card e sundor countdown pill, product details e
+      boro "Limited Time Offer" countdown box
+   4) Time shesh hole offer nijei bondho, dam ager dame fire ashe (cart o thik hoy)
+   5) Sob Firebase e live save, shobar phone e ek shomoy dekhabe
+      (Firebase server time use kora hoyeche, tai user er phone er clock vul hole-o somossha nai)
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Server time (user er phone er clock er upor nirbhor korbe na)
+   --------------------------------------------------------------- */
+window.__srvOffset = 0;
+window.__srvOffsetReady = false;
+window.__otmRaw = false;
+
+function nowSrv13() {
+    return Date.now() + (window.__srvOffset || 0);
+}
+
+function attachServerTimeOffset13() {
+    if (typeof firebaseReady12 !== "function" || !firebaseReady12()) {
+        setTimeout(attachServerTimeOffset13, 800);
+        return;
+    }
+    if (window.__otmOffAttached) return;
+    window.__otmOffAttached = true;
+    firebaseDb.ref(".info/serverTimeOffset").on("value", function (snap) {
+        const v = Number(snap.val());
+        if (Number.isFinite(v)) {
+            window.__srvOffset = v;
+            window.__srvOffsetReady = true;
+        }
+    });
+}
+
+/* ---------------------------------------------------------------
+   1) Discount getter gulo ekhon expiry bojhe
+   --------------------------------------------------------------- */
+const __origGetDiscountPercent13 = getDiscountPercent;
+const __origGetFlatDiscountTk13 = getFlatDiscountTk;
+
+function isOfferExpired13(p) {
+    const end = Number(p && p.offerEndsAt) || 0;
+    return end > 0 && end <= nowSrv13();
+}
+
+getDiscountPercent = function (prod) {
+    if (!window.__otmRaw && isOfferExpired13(prod)) return 0;
+    return __origGetDiscountPercent13(prod);
+};
+
+getFlatDiscountTk = function (prod) {
+    if (!window.__otmRaw && isOfferExpired13(prod)) return 0;
+    return __origGetFlatDiscountTk13(prod);
+};
+
+/* Firebase theke product ashle asol (raw) discount ta e thakbe, expiry diye muche jabe na */
+const __origNormalizeProductsList13 = normalizeProductsList;
+normalizeProductsList = function (rawProds) {
+    window.__otmRaw = true;
+    try {
+        return __origNormalizeProductsList13(rawProds);
+    } finally {
+        window.__otmRaw = false;
+    }
+};
+
+function rawHasDiscount13(p) {
+    return __origGetDiscountPercent13(p) > 0 || __origGetFlatDiscountTk13(p) > 0;
+}
+
+function hasActiveOffer13(p) {
+    if (!p) return false;
+    const end = Number(p.offerEndsAt) || 0;
+    if (end <= nowSrv13()) return false;
+    return getDiscountPercent(p) > 0 || getFlatDiscountTk(p) > 0;
+}
+
+/* ---------------------------------------------------------------
+   2) Time helpers
+   --------------------------------------------------------------- */
+function pad2_13(n) { return String(n).padStart(2, "0"); }
+
+function otmParts13(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return {
+        d: Math.floor(s / 86400),
+        h: Math.floor((s % 86400) / 3600),
+        m: Math.floor((s % 3600) / 60),
+        s: s % 60
+    };
+}
+
+function otmShort13(ms) {
+    const p = otmParts13(ms);
+    const en = (typeof getLangCode === "function" && getLangCode() === "en");
+    const dayTxt = p.d > 0 ? `${p.d}${en ? "d" : " দিন"} ` : "";
+    return `${dayTxt}${pad2_13(p.h)}:${pad2_13(p.m)}:${pad2_13(p.s)}`;
+}
+
+function otmDateText13(ts) {
+    return typeof notifAdminDate === "function" ? notifAdminDate(ts) : new Date(ts).toLocaleString();
+}
+
+function otmT13(bn, en) {
+    return (typeof getLangCode === "function" && getLangCode() === "en") ? en : bn;
+}
+
+/* ---------------------------------------------------------------
+   3) Styles
+   --------------------------------------------------------------- */
+function ensureOtmStyles13() {
+    if (document.getElementById("otm-styles")) return;
+    const st = document.createElement("style");
+    st.id = "otm-styles";
+    st.textContent = `
+        .prod-img-wrap { position: relative; }
+
+        /* ---- Product card pill ---- */
+        .otm-pill { position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 64px); display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; color: #fff; font-size: 0.68rem; font-weight: 800; letter-spacing: 0.2px; line-height: 1;
+            background: linear-gradient(90deg, #be123c, #ec4899); box-shadow: 0 4px 12px rgba(190, 18, 60, 0.4); z-index: 3; pointer-events: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .otm-pill i { font-size: 0.7rem; animation: otmPulse 1.2s ease-in-out infinite; }
+        @keyframes otmPulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.25); opacity: 0.7; } }
+
+        /* ---- Product details box ---- */
+        .otm-det { margin: 4px 0 14px; padding: 12px; border-radius: 18px; background: linear-gradient(180deg, #fff1f7, #ffe3f0); border: 1px solid #f9a8d4; box-sizing: border-box; }
+        .otm-det-head { display: flex; align-items: center; gap: 10px; }
+        .otm-flame { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #f97316, #e11d48); color: #fff; font-size: 1rem; box-shadow: 0 4px 10px rgba(225, 29, 72, 0.35); }
+        .otm-det-head > div { flex: 1; min-width: 0; }
+        .otm-det-head b { display: block; font-size: 0.95rem; color: #9d174d; }
+        .otm-det-head small { display: block; font-size: 0.74rem; color: #6b7280; margin-top: 1px; }
+        .otm-live { display: inline-flex; align-items: center; gap: 5px; background: #fee2e2; color: #b91c1c; font-size: 0.64rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.5px; }
+        .otm-live i { width: 6px; height: 6px; border-radius: 50%; background: #dc2626; animation: otmPulse 1.2s infinite; }
+        .otm-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+        .otm-boxes > div { background: linear-gradient(180deg, #4a1233, #2d0a20); border-radius: 14px; padding: 9px 4px 7px; text-align: center; box-shadow: 0 5px 12px rgba(74, 18, 51, 0.25); }
+        .otm-boxes b { display: block; font-size: 1.45rem; font-weight: 800; color: #ffd1e8; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .otm-boxes span { display: block; font-size: 0.62rem; color: #f9a8d4; margin-top: 3px; letter-spacing: 0.5px; text-transform: uppercase; }
+        .otm-det-foot { margin-top: 10px; text-align: center; font-size: 0.74rem; color: #9d174d; font-weight: 700; }
+        .otm-det-foot i { margin-right: 4px; }
+
+        /* ---- Admin ---- */
+        .otm-admin { margin-top: 10px; padding: 10px; border-radius: 12px; background: #fffbeb; border: 1px solid #fde68a; box-sizing: border-box; }
+        .otm-a-head { font-size: 0.8rem; font-weight: 800; color: #92400e; display: flex; align-items: center; gap: 6px; }
+        .otm-a-status { margin: 6px 0 8px; font-size: 0.74rem; font-weight: 700; padding: 5px 9px; border-radius: 8px; background: #f1f5f9; color: #64748b; }
+        .otm-a-status.on { background: #dcfce7; color: #15803d; }
+        .otm-a-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+        .otm-a-row input, .otm-a-row select { border: 1px solid #fcd34d; border-radius: 9px; padding: 7px 9px; font-size: 0.82rem; font-family: inherit; background: #fff; color: #0f172a; min-width: 0; }
+        .otm-a-row input { width: 78px; }
+        .otm-btn-set { border: none; cursor: pointer; background: linear-gradient(90deg, #d97706, #f59e0b); color: #fff; font-weight: 800; font-size: 0.78rem; padding: 8px 13px; border-radius: 999px; }
+        .otm-btn-rm { border: 1px solid #fecaca; cursor: pointer; background: #fff1f2; color: #be123c; font-weight: 800; font-size: 0.76rem; padding: 7px 12px; border-radius: 999px; }
+        .otm-chips { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 8px; }
+        .otm-chips button { border: 1px solid #fcd34d; background: #fff; color: #92400e; border-radius: 999px; padding: 4px 10px; font-size: 0.72rem; font-weight: 800; cursor: pointer; }
+    `;
+    document.head.appendChild(st);
+}
+
+/* ---------------------------------------------------------------
+   4) Product card pill (home grid)
+   --------------------------------------------------------------- */
+function decorateCardTimers13() {
+    ensureOtmStyles13();
+    document.querySelectorAll("#product-grid .product-card").forEach(function (card) {
+        card.querySelectorAll(".otm-pill").forEach(function (x) { x.remove(); });
+        const m = String(card.getAttribute("onclick") || "").match(/openProductDetails\((\d+)\)/);
+        if (!m) return;
+        const prod = (Array.isArray(allProducts) ? allProducts : []).find(function (p) { return String(p.id) === m[1]; });
+        if (!hasActiveOffer13(prod)) return;
+
+        const end = Number(prod.offerEndsAt);
+        const wrap = card.querySelector(".prod-img-wrap") || card;
+        const el = document.createElement("div");
+        el.className = "otm-pill";
+        el.setAttribute("data-otm-end", String(end));
+        el.setAttribute("data-otm-mode", "short");
+        el.innerHTML = `<i class="fa-solid fa-bolt"></i><span class="otm-pill-t">${otmShort13(end - nowSrv13())}</span>`;
+        wrap.appendChild(el);
+    });
+}
+
+const __origRenderProducts13 = renderProducts;
+renderProducts = function (list) {
+    __origRenderProducts13(list);
+    try { decorateCardTimers13(); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   5) Product details countdown box
+   --------------------------------------------------------------- */
+function decorateDetailTimer13(id) {
+    ensureOtmStyles13();
+    const old = document.getElementById("otm-det-box");
+    if (old) old.remove();
+
+    const prod = (Array.isArray(allProducts) ? allProducts : []).find(function (p) { return String(p.id) === String(id); });
+    if (!hasActiveOffer13(prod)) return;
+    const priceEl = document.getElementById("det-price");
+    if (!priceEl) return;
+
+    const end = Number(prod.offerEndsAt);
+    const p = otmParts13(end - nowSrv13());
+    const box = document.createElement("div");
+    box.id = "otm-det-box";
+    box.className = "otm-det";
+    box.setAttribute("data-otm-end", String(end));
+    box.setAttribute("data-otm-mode", "box");
+    box.innerHTML = `
+        <div class="otm-det-head">
+            <span class="otm-flame"><i class="fa-solid fa-fire"></i></span>
+            <div><b>Limited Time Offer</b><small>${otmT13("অফার শেষ হতে বাকি", "Offer ends in")}</small></div>
+            <span class="otm-live"><i></i>LIVE</span>
+        </div>
+        <div class="otm-boxes">
+            <div><b data-p="d">${pad2_13(p.d)}</b><span>${otmT13("দিন", "Days")}</span></div>
+            <div><b data-p="h">${pad2_13(p.h)}</b><span>${otmT13("ঘণ্টা", "Hours")}</span></div>
+            <div><b data-p="m">${pad2_13(p.m)}</b><span>${otmT13("মিনিট", "Min")}</span></div>
+            <div><b data-p="s">${pad2_13(p.s)}</b><span>${otmT13("সেকেন্ড", "Sec")}</span></div>
+        </div>
+        <div class="otm-det-foot"><i class="fa-regular fa-clock"></i>${otmT13("অফার শেষ", "Ends")}: ${escapeHtmlAttr(otmDateText13(end))}</div>
+    `;
+    priceEl.insertAdjacentElement("afterend", box);
+}
+
+const __origOpenProductDetails13 = openProductDetails;
+openProductDetails = function (id) {
+    __origOpenProductDetails13(id);
+    try { decorateDetailTimer13(id); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   6) Cart price sync (offer shesh hole cart e-o ager dam)
+   --------------------------------------------------------------- */
+function syncCartPrices13() {
+    let changed = false;
+    (Array.isArray(cart) ? cart : []).forEach(function (item) {
+        const prod = (Array.isArray(allProducts) ? allProducts : []).find(function (p) { return p.id === item.id; });
+        if (!prod) return;
+        const unit = getEffectiveUnitPrice(prod);
+        if (Number(item.price) !== unit) {
+            item.price = unit;
+            item.originalPrice = Math.max(0, Math.round(Number(prod.price || 0)));
+            item.discountPercent = getDiscountPercent(prod);
+            item.flatDiscountTk = getFlatDiscountTk(prod);
+            changed = true;
+        }
+    });
+    if (changed) {
+        try { updateCartUI(); } catch (e) {}
+        const chk = document.getElementById("checkout-view");
+        if (chk && chk.style.display !== "none") {
+            try { renderCheckoutOrderSummary(); } catch (e) {}
+        }
+    }
+    return changed;
+}
+
+const __origShowCheckoutView13 = showCheckoutView;
+showCheckoutView = function () {
+    try { syncCartPrices13(); } catch (e) {}
+    __origShowCheckoutView13();
+};
+
+const __origFinalizeAppOrder13 = finalizeAppOrder;
+finalizeAppOrder = function () {
+    try { syncCartPrices13(); } catch (e) {}
+    return __origFinalizeAppOrder13.apply(this, arguments);
+};
+
+const __origOrderViaWhatsApp13 = orderViaWhatsApp;
+orderViaWhatsApp = function () {
+    try { syncCartPrices13(); } catch (e) {}
+    return __origOrderViaWhatsApp13.apply(this, arguments);
+};
+
+/* ---------------------------------------------------------------
+   7) Admin: set / remove timer
+   --------------------------------------------------------------- */
+function otmDurationLabel13(n, unit) {
+    return unit === "d" ? `${n} দিন` : `${n} ঘণ্টা`;
+}
+
+function otmReadDuration13(numId, unitId) {
+    const n = Number((document.getElementById(numId) || {}).value);
+    const unit = (document.getElementById(unitId) || {}).value === "d" ? "d" : "h";
+    if (!Number.isFinite(n) || n <= 0) {
+        showSuccessModal("ভুল সংখ্যা!", "কত ঘণ্টা বা কত দিন অফার থাকবে তা সঠিকভাবে লিখুন (যেমন: 24)।", null, true);
+        return null;
+    }
+    const ms = n * (unit === "d" ? 86400000 : 3600000);
+    if (ms > 365 * 86400000) {
+        showSuccessModal("ভুল সংখ্যা!", "সর্বোচ্চ ৩৬৫ দিন পর্যন্ত টাইমার দেওয়া যায়।", null, true);
+        return null;
+    }
+    return { n: n, unit: unit, ms: ms };
+}
+
+function setOfferTimer13(ids, dur) {
+    const idSet = ids.map(String);
+    const startedAt = nowSrv13();
+    const end = startedAt + dur.ms;
+    let cnt = 0;
+
+    allProducts = allProducts.map(function (p) {
+        if (idSet.indexOf(String(p.id)) < 0) return p;
+        if (!rawHasDiscount13(p)) return p;
+        cnt++;
+        return Object.assign({}, p, { offerEndsAt: end, offerStartedAt: startedAt });
+    });
+
+    if (!cnt) {
+        showSuccessModal("সতর্কতা!", "আগে প্রোডাক্টে % বা ৳ ডিসকাউন্ট দিন, তারপর টাইমার সেট করুন।", null, true);
+        return;
+    }
+    safeLocalStorageSet("sw_products", allProducts);
+    window.__otmExpKey = undefined;
+    filterProducts();
+    renderAdminDashboardData();
+    showSuccessModal("সফল!", `${cnt}টি প্রোডাক্টে ${otmDurationLabel13(dur.n, dur.unit)} এর অফার টাইমার চালু হয়েছে। সব ইউজারের ফোনে লাইভ দেখাবে।`);
+}
+
+function removeOfferTimer13(ids) {
+    const idSet = ids.map(String);
+    let cnt = 0;
+    allProducts = allProducts.map(function (p) {
+        if (idSet.indexOf(String(p.id)) < 0 || !p.offerEndsAt) return p;
+        cnt++;
+        const copy = Object.assign({}, p);
+        delete copy.offerEndsAt;
+        delete copy.offerStartedAt;
+        return copy;
+    });
+    if (!cnt) {
+        showSuccessModal("সতর্কতা!", "এখানে কোনো টাইমার চালু নেই।", null, true);
+        return;
+    }
+    safeLocalStorageSet("sw_products", allProducts);
+    filterProducts();
+    renderAdminDashboardData();
+    showSuccessModal("রিমুভ হয়েছে!", "টাইমার মুছে ফেলা হয়েছে। ডিসকাউন্ট এখন স্থায়ী (সময়সীমা ছাড়া) থাকবে।", null, true);
+}
+
+/* Discount remove korle porer timer o muche jabe (jeno pore notun discount e purano timer na lage) */
+function pruneDeadTimers13() {
+    let changed = false;
+    allProducts = allProducts.map(function (p) {
+        if (Number(p.offerEndsAt) > 0 && !rawHasDiscount13(p)) {
+            changed = true;
+            const copy = Object.assign({}, p);
+            delete copy.offerEndsAt;
+            delete copy.offerStartedAt;
+            return copy;
+        }
+        return p;
+    });
+    if (changed) safeLocalStorageSet("sw_products", allProducts);
+}
+
+[
+    "saveSingleProductDiscount", "saveSingleProductFlatTkDiscount",
+    "removeSingleProductDiscount", "removeSingleProductFlatTkDiscount",
+    "applyDiscountToAllProducts", "applyFlatTkDiscountToAllProducts",
+    "removeDiscountFromAllProducts", "removeFlatTkDiscountFromAllProducts",
+    "removeAllOffersFromAllProducts"
+].forEach(function (name) {
+    const orig = window[name];
+    if (typeof orig !== "function") return;
+    window[name] = function () {
+        const r = orig.apply(this, arguments);
+        try { pruneDeadTimers13(); } catch (e) {}
+        return r;
+    };
+});
+
+/* Admin discount list e timer box boshano */
+function buildOtmChips13(numId, unitId) {
+    const chips = [["6", "h", "6 ঘণ্টা"], ["12", "h", "12 ঘণ্টা"], ["24", "h", "24 ঘণ্টা"], ["2", "d", "2 দিন"], ["3", "d", "3 দিন"], ["7", "d", "7 দিন"]];
+    return `<div class="otm-chips">${chips.map(function (c) {
+        return `<button type="button" data-n="${c[0]}" data-u="${c[1]}" data-num="${numId}" data-unit="${unitId}">${c[2]}</button>`;
+    }).join("")}</div>`;
+}
+
+function bindOtmChips13(root) {
+    root.querySelectorAll(".otm-chips button").forEach(function (b) {
+        b.addEventListener("click", function () {
+            const n = document.getElementById(b.getAttribute("data-num"));
+            const u = document.getElementById(b.getAttribute("data-unit"));
+            if (n) n.value = b.getAttribute("data-n");
+            if (u) u.value = b.getAttribute("data-u");
+        });
+    });
+}
+
+function decorateAdminDiscountRows13() {
+    ensureOtmStyles13();
+    const list = document.getElementById("admin-discount-products-list");
+    if (!list) return;
+
+    list.querySelectorAll(".discount-prod-row").forEach(function (row) {
+        if (row.querySelector(".otm-admin")) return;
+        const inp = row.querySelector('input[id^="disc-pct-"]');
+        if (!inp) return;
+        const id = inp.id.replace("disc-pct-", "");
+        const prod = allProducts.find(function (p) { return String(p.id) === id; });
+        if (!prod) return;
+
+        const end = Number(prod.offerEndsAt) || 0;
+        const active = hasActiveOffer13(prod);
+        const statusAttr = active ? `data-otm-end="${end}" data-otm-mode="admin"` : "";
+        const statusText = active
+            ? `বাকি: ${otmShort13(end - nowSrv13())} · শেষ: ${otmDateText13(end)}`
+            : (rawHasDiscount13(prod) ? "কোনো সময়সীমা নেই (অফার স্থায়ী)" : "আগে ডিসকাউন্ট দিন, তারপর টাইমার সেট করুন");
+
+        const box = document.createElement("div");
+        box.className = "otm-admin";
+        box.innerHTML = `
+            <div class="otm-a-head"><i class="fa-solid fa-hourglass-half"></i> অফার কতক্ষণ থাকবে</div>
+            <div class="otm-a-status ${active ? "on" : ""}" ${statusAttr}>${escapeHtmlAttr(statusText)}</div>
+            <div class="otm-a-row">
+                <input type="number" min="1" id="otm-n-${id}" placeholder="যেমন: 24">
+                <select id="otm-u-${id}"><option value="h">ঘণ্টা</option><option value="d">দিন</option></select>
+                <button type="button" class="otm-btn-set" data-act="set">⏱ টাইমার সেট</button>
+                <button type="button" class="otm-btn-rm" data-act="rm">রিমুভ</button>
+            </div>
+            ${buildOtmChips13(`otm-n-${id}`, `otm-u-${id}`)}
+        `;
+        row.appendChild(box);
+        bindOtmChips13(box);
+
+        box.querySelector('[data-act="set"]').addEventListener("click", function () {
+            const dur = otmReadDuration13(`otm-n-${id}`, `otm-u-${id}`);
+            if (dur) setOfferTimer13([id], dur);
+        });
+        box.querySelector('[data-act="rm"]').addEventListener("click", function () {
+            removeOfferTimer13([id]);
+        });
+    });
+
+    ensureGlobalTimerCard13();
+}
+
+function ensureGlobalTimerCard13() {
+    if (document.getElementById("otm-global-card")) return;
+    const list = document.getElementById("admin-discount-products-list");
+    const anchor = list ? list.closest(".discount-box-card") : null;
+    if (!anchor || !anchor.parentNode) return;
+
+    const card = document.createElement("div");
+    card.id = "otm-global-card";
+    card.className = "discount-box-card";
+    card.innerHTML = `
+        <div class="discount-box-title"><i class="fa-solid fa-hourglass-half"></i> অফারের সময়সীমা (সব ডিসকাউন্ট প্রোডাক্টে একসাথে)</div>
+        <div class="discount-box-sub">যেসব প্রোডাক্টে এখন % বা ৳ ডিসকাউন্ট চালু আছে, সবগুলোতে একসাথে টাইমার বসবে। সময় শেষ হলে অফার নিজে থেকে বন্ধ হয়ে আগের দাম ফিরে আসবে। প্রতিটি প্রোডাক্টে আলাদা টাইমারও দেওয়া যাবে (নিচে)।</div>
+        <div class="otm-a-row" style="margin-top:4px;">
+            <input type="number" min="1" id="otm-n-all" placeholder="যেমন: 24" style="border:1px solid #fcd34d; border-radius:9px; padding:8px 9px; width:84px; font-size:0.84rem;">
+            <select id="otm-u-all" style="border:1px solid #fcd34d; border-radius:9px; padding:8px 9px; font-size:0.84rem;"><option value="h">ঘণ্টা</option><option value="d">দিন</option></select>
+            <button type="button" class="otm-btn-set" id="otm-all-set">⏱ সবগুলোতে সেট করুন</button>
+            <button type="button" class="otm-btn-rm" id="otm-all-rm">সব টাইমার রিমুভ</button>
+        </div>
+        ${buildOtmChips13("otm-n-all", "otm-u-all")}
+    `;
+    anchor.parentNode.insertBefore(card, anchor);
+    bindOtmChips13(card);
+
+    document.getElementById("otm-all-set").addEventListener("click", function () {
+        const dur = otmReadDuration13("otm-n-all", "otm-u-all");
+        if (!dur) return;
+        const ids = allProducts.filter(rawHasDiscount13).map(function (p) { return p.id; });
+        if (!ids.length) {
+            showSuccessModal("সতর্কতা!", "কোনো প্রোডাক্টে ডিসকাউন্ট চালু নেই। আগে ডিসকাউন্ট দিন।", null, true);
+            return;
+        }
+        setOfferTimer13(ids, dur);
+    });
+    document.getElementById("otm-all-rm").addEventListener("click", function () {
+        removeOfferTimer13(allProducts.filter(function (p) { return p.offerEndsAt; }).map(function (p) { return p.id; }));
+    });
+}
+
+const __origRenderAdminDiscountList13 = renderAdminDiscountList;
+renderAdminDiscountList = function () {
+    const ae = document.activeElement;
+    const list = document.getElementById("admin-discount-products-list");
+    if (ae && ae.id && /^otm-/.test(ae.id) && list && list.querySelector(".otm-admin")) return;
+    __origRenderAdminDiscountList13();
+    try { decorateAdminDiscountRows13(); } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   8) Live ticker + expiry handling
+   --------------------------------------------------------------- */
+function otmOnOfferChange13() {
+    try { filterProducts(); } catch (e) {}
+    try { syncCartPrices13(); } catch (e) {}
+    try { renderWishlistGrid(); } catch (e) {}
+
+    const det = document.getElementById("product-details-view");
+    if (det && det.style.display !== "none" && currentDetailProduct) {
+        try { openProductDetails(currentDetailProduct.id); } catch (e) {}
+    }
+
+    /* Admin session: expired offer gulo clean kore Firebase e save */
+    if (window.__adminSessionActive && window.__srvOffsetReady) {
+        const now = nowSrv13();
+        let cleaned = false;
+        allProducts = allProducts.map(function (p) {
+            if (Number(p.offerEndsAt) > 0 && Number(p.offerEndsAt) <= now) {
+                cleaned = true;
+                const copy = Object.assign({}, p, { discountPercent: 0, flatDiscountTk: 0 });
+                delete copy.offerEndsAt;
+                delete copy.offerStartedAt;
+                return copy;
+            }
+            return p;
+        });
+        if (cleaned) {
+            safeLocalStorageSet("sw_products", allProducts);
+            window.__otmExpKey = "";
+            try { filterProducts(); } catch (e) {}
+        }
+        const dash = document.getElementById("inline-admin-dashboard");
+        if (dash && dash.style.display !== "none") {
+            try { renderAdminDashboardData(); } catch (e) {}
+        }
+    }
+}
+
+function otmTick13() {
+    const now = nowSrv13();
+
+    document.querySelectorAll("[data-otm-end]").forEach(function (el) {
+        const end = Number(el.getAttribute("data-otm-end"));
+        const left = end - now;
+        if (left <= 0) return;
+        const mode = el.getAttribute("data-otm-mode");
+
+        if (mode === "short") {
+            const t = el.querySelector(".otm-pill-t");
+            if (t) t.textContent = otmShort13(left);
+        } else if (mode === "box") {
+            const p = otmParts13(left);
+            ["d", "h", "m", "s"].forEach(function (k) {
+                const n = el.querySelector(`[data-p="${k}"]`);
+                if (n) n.textContent = pad2_13(p[k]);
+            });
+        } else if (mode === "admin") {
+            el.textContent = `বাকি: ${otmShort13(left)} · শেষ: ${otmDateText13(end)}`;
+        }
+    });
+
+    const exp = (Array.isArray(allProducts) ? allProducts : [])
+        .filter(function (p) { return Number(p.offerEndsAt) > 0 && Number(p.offerEndsAt) <= now; })
+        .map(function (p) { return `${p.id}:${p.offerEndsAt}`; })
+        .join(",");
+
+    if (exp !== window.__otmExpKey) {
+        const first = window.__otmExpKey === undefined;
+        window.__otmExpKey = exp;
+        if (!first || exp) otmOnOfferChange13();
+    }
+}
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        ensureOtmStyles13();
+        attachServerTimeOffset13();
+        try { decorateCardTimers13(); } catch (e) {}
+        if (!window.__otmTicker) window.__otmTicker = setInterval(otmTick13, 1000);
+    }, 500);
+});
+
+/* =====================================================================
+   admin-fixes-14.js
+   script.js er ekdom shesh e, admin-fixes-13.js code er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+
+   Ja ja hobe:
+   1) Admin > Categories ar Brands e Search box
+   2) Search suggestion + click korle card e scroll
+   3) Total Categories / Total Brands card
+   4) Category / Brand card e serial number + product count
+   5) Order Approve / Delivered / Reject korle popup
+
+   Brand + Banner design আগের মতোই থাকবে।
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   1) Styles
+   --------------------------------------------------------------- */
+(function injectAdm14Styles() {
+    if (document.getElementById("adm14-styles")) return;
+    const st = document.createElement("style");
+    st.id = "adm14-styles";
+    st.textContent = `
+        /* Summary card */
+        .adm14-sum { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; background: linear-gradient(135deg, #3b0f2b, #6d1a4d); color: #fff; margin: 6px 0 12px; box-shadow: 0 8px 20px rgba(59, 15, 43, 0.25); box-sizing: border-box; }
+        .adm14-sum-ico { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; color: #ffb3d9; flex-shrink: 0; }
+        .adm14-sum-main { flex: 1; min-width: 0; }
+        .adm14-sum-main span { display: block; font-size: 0.68rem; letter-spacing: 0.8px; font-weight: 800; color: #f9a8d4; }
+        .adm14-sum-main b { display: block; font-size: 1.9rem; line-height: 1.1; font-weight: 800; }
+        .adm14-sum-main small { display: block; font-size: 0.72rem; opacity: 0.8; margin-top: 2px; }
+        .adm14-sum-side { text-align: center; background: rgba(255, 255, 255, 0.12); border-radius: 14px; padding: 7px 12px; flex-shrink: 0; }
+        .adm14-sum-side small { display: block; font-size: 0.62rem; letter-spacing: 0.5px; color: #f9a8d4; font-weight: 700; }
+        .adm14-sum-side b { font-size: 1.15rem; font-weight: 800; }
+
+        /* Search */
+        .adm14-search { position: relative; margin-bottom: 12px; }
+        .adm14-search-field { display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid #f9a8d4; border-radius: 999px; padding: 0 12px; box-sizing: border-box; }
+        .adm14-search-field:focus-within { border-color: #d81b7a; box-shadow: 0 0 0 3px rgba(216, 27, 122, 0.12); }
+        .adm14-search-field > i { color: #d81b7a; }
+        .adm14-search-field input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; padding: 12px 0; font-size: 0.92rem; font-family: inherit; color: #0f172a; }
+        .adm14-clear { display: none; width: 24px; height: 24px; border: none; border-radius: 50%; background: #e2e8f0; color: #334155; font-size: 0.72rem; cursor: pointer; align-items: center; justify-content: center; padding: 0; flex-shrink: 0; }
+        .adm14-sug { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: #fff; border: 1px solid #fbcfe8; border-radius: 18px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2); max-height: 280px; overflow-y: auto; display: none; padding: 6px; box-sizing: border-box; }
+        .adm14-sug.open { display: block; }
+        .adm14-sug-head { font-size: 0.7rem; font-weight: 800; color: #9d174d; padding: 6px 10px 4px; letter-spacing: 0.4px; }
+        .adm14-sug-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; cursor: pointer; }
+        .adm14-sug-item:hover, .adm14-sug-item:active { background: #fff1f7; }
+        .adm14-sug-no { width: 26px; height: 26px; border-radius: 50%; background: #fce7f3; color: #be185d; font-size: 0.7rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .adm14-sug-img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #fce7f3; flex-shrink: 0; border: 1px solid #fbcfe8; }
+        .adm14-sug-name { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .adm14-sug-name small { display: block; font-size: 0.7rem; font-weight: 500; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; }
+        .adm14-sug-extra { font-size: 0.7rem; color: #64748b; font-weight: 700; white-space: nowrap; }
+        .adm14-sug-empty { padding: 14px; text-align: center; color: #94a3b8; font-size: 0.82rem; }
+        .adm14-empty { display: none; text-align: center; color: #94a3b8; font-size: 0.84rem; padding: 14px; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 14px; margin-bottom: 10px; }
+
+        /* Serial / head row on cards */
+        .adm14-numbered { margin-top: 14px !important; }
+        .adm14-headrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .adm14-no { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-size: 0.74rem; font-weight: 800; padding: 3px 12px; border-radius: 999px; box-shadow: 0 4px 10px rgba(216, 27, 122, 0.3); }
+        .adm14-chip { background: #fff0f7; color: #9d174d; border: 1px solid #fbcfe8; font-size: 0.7rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+        .adm14-flash { animation: adm14Flash 1.8s ease; }
+        @keyframes adm14Flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(216, 27, 122, 0); } 20%, 60% { box-shadow: 0 0 0 4px rgba(216, 27, 122, 0.45); } }
+    `;
+    document.head.appendChild(st);
+})();
+
+/* ---------------------------------------------------------------
+   2) Data helpers
+   --------------------------------------------------------------- */
+function adm14Pad(n) { return String(n).padStart(2, "0"); }
+
+const ADM14 = {
+    cat: { boxId: "admin-category-list-box", cardSel: ".modern-cat-card", name: "Categories", bn: "ক্যাটাগরি", icon: "fa-layer-group", ph: "ক্যাটাগরি খুঁজুন... (লিখলেই সাজেস্ট করবে)" },
+    brand: { boxId: "admin-brand-list-box", cardSel: ".modern-brand-card", name: "Brands", bn: "ব্র্যান্ড", icon: "fa-crown", ph: "ব্র্যান্ড খুঁজুন... (লিখলেই সাজেস্ট করবে)" }
+};
+
+window.__adm14 = {
+    cat: { q: "", sel: null, selName: "" },
+    brand: { q: "", sel: null, selName: "" }
+};
+
+function adm14Items(kind) {
+    const items = [];
+    let serial = 0;
+
+    if (kind === "cat") {
+        (Array.isArray(categories) ? categories : []).forEach(function (c, idx) {
+            if (!c || !c.name || c.name === "সব") return;
+
+            let disp = c.name;
+            try { disp = getDisplayCategoryName(c.name) || c.name; } catch (e) {}
+
+            items.push({
+                idx: idx,
+                serial: ++serial,
+                name: c.name,
+                disp: disp,
+                img: c.img || "",
+                count: (Array.isArray(allProducts) ? allProducts : []).filter(function (p) {
+                    return p.category === c.name;
+                }).length
+            });
+        });
+    } else {
+        (Array.isArray(brands) ? brands : []).forEach(function (b, idx) {
+            const nm = getBrandName(b);
+            if (!nm || nm === "সব ব্র্যান্ড") return;
+
+            items.push({
+                idx: idx,
+                serial: ++serial,
+                name: nm,
+                disp: nm,
+                img: getBrandImg(b) || "",
+                count: (Array.isArray(allProducts) ? allProducts : []).filter(function (p) {
+                    return p.brand === nm;
+                }).length
+            });
+        });
+    }
+
+    return items;
+}
+
+function adm14CardFor(kind, idx) {
+    const anchor = document.getElementById(
+        kind === "cat" ? `cat-name-edit-${idx}` : `brand-img-edit-${idx}`
+    );
+    return anchor ? anchor.closest(ADM14[kind].cardSel) : null;
+}
+
+function adm14Matches(item, q) {
+    return item.name.toLowerCase().indexOf(q) > -1 ||
+        String(item.disp).toLowerCase().indexOf(q) > -1;
+}
+
+/* ---------------------------------------------------------------
+   3) Search + summary UI
+   --------------------------------------------------------------- */
+function adm14EnsureTools(kind) {
+    const cfg = ADM14[kind];
+    const box = document.getElementById(cfg.boxId);
+
+    if (!box || !box.parentNode) return false;
+    if (document.getElementById(`adm14-${kind}-tools`)) return true;
+
+    const wrap = document.createElement("div");
+    wrap.id = `adm14-${kind}-tools`;
+
+    wrap.innerHTML = `
+        <div class="adm14-sum">
+            <div class="adm14-sum-ico"><i class="fa-solid ${cfg.icon}"></i></div>
+            <div class="adm14-sum-main">
+                <span>TOTAL ${cfg.name.toUpperCase()}</span>
+                <b id="adm14-${kind}-total">00</b>
+                <small id="adm14-${kind}-note"></small>
+            </div>
+            <div class="adm14-sum-side"><small>SHOWING</small><b id="adm14-${kind}-show">00</b></div>
+        </div>
+        <div class="adm14-search">
+            <div class="adm14-search-field">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="adm14-${kind}-input" placeholder="${cfg.ph}" autocomplete="off">
+                <button type="button" class="adm14-clear" id="adm14-${kind}-clear" aria-label="Clear">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="adm14-sug" id="adm14-${kind}-sug"></div>
+        </div>
+        <div class="adm14-empty" id="adm14-${kind}-empty">এই নামে কিছু পাওয়া যায়নি।</div>
+    `;
+
+    box.parentNode.insertBefore(wrap, box);
+
+    const input = document.getElementById(`adm14-${kind}-input`);
+    const clear = document.getElementById(`adm14-${kind}-clear`);
+    const sug = document.getElementById(`adm14-${kind}-sug`);
+
+    input.addEventListener("focus", function () {
+        adm14RenderSug(kind);
+    });
+
+    input.addEventListener("click", function () {
+        adm14RenderSug(kind);
+    });
+
+    input.addEventListener("input", function () {
+        const st = window.__adm14[kind];
+
+        st.q = input.value;
+        st.sel = null;
+        st.selName = "";
+
+        clear.style.display = input.value ? "inline-flex" : "none";
+
+        adm14RenderSug(kind);
+        adm14ApplyFilter(kind);
+    });
+
+    clear.addEventListener("click", function () {
+        const st = window.__adm14[kind];
+
+        st.q = "";
+        st.sel = null;
+        st.selName = "";
+
+        input.value = "";
+        clear.style.display = "none";
+        sug.classList.remove("open");
+
+        adm14ApplyFilter(kind);
+        input.focus();
+    });
+
+    sug.addEventListener("click", function (e) {
+        const it = e.target.closest(".adm14-sug-item");
+        if (it) adm14Select(kind, Number(it.getAttribute("data-idx")));
+    });
+
+    return true;
+}
+
+document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".adm14-search")) return;
+
+    document.querySelectorAll(".adm14-sug.open").forEach(function (s) {
+        s.classList.remove("open");
+    });
+});
+
+function adm14RenderSug(kind) {
+    const sug = document.getElementById(`adm14-${kind}-sug`);
+    if (!sug) return;
+
+    const st = window.__adm14[kind];
+    const items = adm14Items(kind);
+    const q = st.sel !== null ? "" : st.q.trim().toLowerCase();
+
+    const list = items.filter(function (it) {
+        return !q || adm14Matches(it, q);
+    });
+
+    const label = ADM14[kind].bn;
+    let html = "";
+
+    if (!items.length) {
+        html = `<div class="adm14-sug-empty">এখনো কোনো ${label} যোগ করা হয়নি।</div>`;
+    } else if (!list.length) {
+        html = `<div class="adm14-sug-empty">"${escapeHtmlAttr(st.q)}" নামে কোনো ${label} নেই।</div>`;
+    } else {
+        html = `<div class="adm14-sug-head">${q ? `মিলেছে ${list.length}টি` : `সেভ করা ${label} (${items.length}টি)`} — ক্লিক করুন</div>` +
+            list.map(function (it) {
+                const extra = `${it.count} টি পণ্য`;
+                const sub = (it.disp && it.disp !== it.name)
+                    ? `<small>${escapeHtmlAttr(it.disp)}</small>`
+                    : "";
+
+                return `<div class="adm14-sug-item" data-idx="${it.idx}">
+                    <span class="adm14-sug-no">${adm14Pad(it.serial)}</span>
+                    ${it.img ? `<img class="adm14-sug-img" loading="lazy" src="${escapeHtmlAttr(it.img)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+                    <span class="adm14-sug-name">${escapeHtmlAttr(it.name)}${sub}</span>
+                    <span class="adm14-sug-extra">${extra}</span>
+                </div>`;
+            }).join("");
+    }
+
+    sug.innerHTML = html;
+    sug.classList.add("open");
+}
+
+function adm14Select(kind, idx) {
+    const it = adm14Items(kind).find(function (x) {
+        return x.idx === idx;
+    });
+
+    if (!it) return;
+
+    const st = window.__adm14[kind];
+
+    st.sel = idx;
+    st.selName = it.name;
+    st.q = it.name;
+
+    const input = document.getElementById(`adm14-${kind}-input`);
+    const clear = document.getElementById(`adm14-${kind}-clear`);
+    const sug = document.getElementById(`adm14-${kind}-sug`);
+
+    if (input) input.value = it.name;
+    if (clear) clear.style.display = "inline-flex";
+    if (sug) sug.classList.remove("open");
+
+    adm14ApplyFilter(kind);
+
+    setTimeout(function () {
+        const card = adm14CardFor(kind, idx);
+        if (!card) return;
+
+        try {
+            card.scrollIntoView({ behavior: "smooth", block: "center" });
+        } catch (e) {
+            card.scrollIntoView();
+        }
+
+        card.classList.remove("adm14-flash");
+        void card.offsetWidth;
+        card.classList.add("adm14-flash");
+    }, 60);
+}
+
+function adm14ApplyFilter(kind) {
+    const st = window.__adm14[kind];
+    const items = adm14Items(kind);
+
+    if (st.sel !== null) {
+        const stillThere = items.find(function (i) {
+            return i.idx === st.sel && i.name === st.selName;
+        });
+
+        if (!stillThere) {
+            st.sel = null;
+            st.selName = "";
+            st.q = "";
+
+            const input = document.getElementById(`adm14-${kind}-input`);
+            const clear = document.getElementById(`adm14-${kind}-clear`);
+
+            if (input) input.value = "";
+            if (clear) clear.style.display = "none";
+        }
+    }
+
+    const q = st.q.trim().toLowerCase();
+    let shown = 0;
+
+    items.forEach(function (it) {
+        const card = adm14CardFor(kind, it.idx);
+        if (!card) return;
+
+        const ok = st.sel !== null
+            ? it.idx === st.sel
+            : (!q || adm14Matches(it, q));
+
+        card.style.display = ok ? "" : "none";
+        if (ok) shown++;
+    });
+
+    const total = document.getElementById(`adm14-${kind}-total`);
+    const show = document.getElementById(`adm14-${kind}-show`);
+    const note = document.getElementById(`adm14-${kind}-note`);
+    const empty = document.getElementById(`adm14-${kind}-empty`);
+
+    if (total) total.innerText = adm14Pad(items.length);
+    if (show) show.innerText = adm14Pad(shown);
+
+    if (note) {
+        note.innerText = kind === "cat"
+            ? `অ্যাডমিন প্যানেলে মোট ${items.length}টি ক্যাটাগরি যোগ করা আছে`
+            : `মোট ${items.length}টি ব্র্যান্ড · ${(Array.isArray(allProducts) ? allProducts.length : 0)}টি প্রোডাক্ট`;
+    }
+
+    if (empty) {
+        empty.style.display = (items.length > 0 && shown === 0) ? "block" : "none";
+    }
+}
+
+/* ---------------------------------------------------------------
+   4) Card serial number + product count
+   --------------------------------------------------------------- */
+function adm14DecorateCards(kind) {
+    adm14Items(kind).forEach(function (it) {
+        const card = adm14CardFor(kind, it.idx);
+        if (!card) return;
+
+        card.classList.add("adm14-numbered");
+
+        let head = card.querySelector(":scope > .adm14-headrow");
+
+        if (!head) {
+            head = document.createElement("div");
+            head.className = "adm14-headrow";
+            card.insertBefore(head, card.firstChild);
+        }
+
+        head.innerHTML = `<span class="adm14-no">#${adm14Pad(it.serial)}</span><span class="adm14-chip">${it.count} টি পণ্য</span>`;
+    });
+}
+
+/* ---------------------------------------------------------------
+   5) Admin render hook
+   Brand + Banner design untouched
+   --------------------------------------------------------------- */
+function adm14Refresh() {
+    ["cat", "brand"].forEach(function (kind) {
+        if (!adm14EnsureTools(kind)) return;
+
+        adm14DecorateCards(kind);
+        adm14ApplyFilter(kind);
+    });
+}
+
+const __origRenderAdminDashboardData14 = renderAdminDashboardData;
+
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData14();
+
+    try {
+        adm14Refresh();
+    } catch (e) {}
+};
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        try {
+            adm14Refresh();
+        } catch (e) {}
+    }, 500);
+});
+
+/* ---------------------------------------------------------------
+   6) Order status: success / decline popup
+   --------------------------------------------------------------- */
+const __origUpdateOrderStatus14 = updateOrderStatus;
+
+updateOrderStatus = function (orderId, newStatus, customRejectReason) {
+    __origUpdateOrderStatus14(
+        orderId,
+        newStatus,
+        customRejectReason === undefined ? "" : customRejectReason
+    );
+
+    try {
+        const st = normalizeOrderStatus(newStatus);
+        const orders = safeJsonParse("sw_orders", []);
+
+        const ord = (Array.isArray(orders) ? orders : []).find(function (o) {
+            return String(o.id) === String(orderId);
+        });
+
+        const reason = (ord && ord.rejectReason) || customRejectReason || "";
+
+        if (st === "Approved") {
+            showSuccessModal(
+                "অর্ডার অ্যাপ্রুভ হয়েছে!",
+                `অর্ডার #${orderId} সফলভাবে অ্যাপ্রুভ করা হয়েছে। কাস্টমার নোটিফিকেশন পাবে।`
+            );
+        } else if (st === "Delivered") {
+            showSuccessModal(
+                "ডেলিভারি সম্পন্ন!",
+                `অর্ডার #${orderId} ডেলিভারড হিসেবে মার্ক করা হয়েছে। কাস্টমার নোটিফিকেশন পাবে।`
+            );
+        } else if (st === "Rejected") {
+            showSuccessModal(
+                "অর্ডার রিজেক্ট হয়েছে!",
+                `অর্ডার #${orderId} রিজেক্ট করা হয়েছে।${reason ? " কারণ: " + reason : ""}`,
+                null,
+                true
+            );
+        } else {
+            showSuccessModal(
+                "পেন্ডিং এ ফেরানো হয়েছে!",
+                `অর্ডার #${orderId} আবার Pending অবস্থায় রাখা হয়েছে।`
+            );
+        }
+    } catch (e) {}
+};
