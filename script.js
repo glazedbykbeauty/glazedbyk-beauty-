@@ -12734,3 +12734,53 @@ updateOrderStatus = function (orderId, newStatus, customRejectReason) {
         }
     } catch (e) {}
 };
+/* =====================================================================
+   admin-fixes-15.js  -  Product theke back asle ager scroll position e ferot
+   script.js er ekdom shesh e, admin-fixes-14.js code er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+
+   Bug: niche scroll kore product e dhukle, back dile list ekdom upore chole jeto.
+   Fix: product khular ager scroll position mone rekhe, back dile oikhanei ferot ashbe.
+   ===================================================================== */
+
+window.__shopScrollY = null;
+
+function isViewShown15(id) {
+    const el = document.getElementById(id);
+    return Boolean(el) && el.style.display !== "none";
+}
+
+function scrollToY15(y) {
+    try {
+        window.scrollTo({ top: y, left: 0, behavior: "instant" });
+    } catch (e) {
+        window.scrollTo(0, y);
+    }
+}
+
+/* Product khular ager scroll position save */
+const __origOpenProductDetails15 = openProductDetails;
+openProductDetails = function (id) {
+    if (isViewShown15("shop-view")) {
+        window.__shopScrollY = window.pageYOffset || document.documentElement.scrollTop || 0;
+    } else {
+        /* wishlist / onno jaygा theke khulle shop list er position lagbe na */
+        window.__shopScrollY = null;
+    }
+    return __origOpenProductDetails15(id);
+};
+
+/* Back (Go Back / Home) dile ager position e ferot */
+const __origShowShopView15 = showShopView;
+showShopView = function () {
+    const comingFromDetails = isViewShown15("product-details-view");
+    const savedY = window.__shopScrollY;
+
+    __origShowShopView15.apply(this, arguments);
+
+    if (comingFromDetails && savedY !== null && savedY > 0) {
+        scrollToY15(savedY);
+        requestAnimationFrame(function () { scrollToY15(savedY); });
+        setTimeout(function () { scrollToY15(savedY); }, 80);
+    }
+};
