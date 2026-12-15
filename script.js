@@ -12784,3 +12784,188 @@ showShopView = function () {
         setTimeout(function () { scrollToY15(savedY); }, 80);
     }
 };
+/* =====================================================================
+   admin-fixes-17.js  -  Activity: choto 2-column card + tap korle puro tothyo
+   script.js er ekdom shesh e, admin-fixes-16 (jodi thake) / admin-fixes-15.js
+   er NICHE paste korun. Ager kono code muchben na.
+   index.html e kono change lagbe na.
+
+   Ja ja hobe:
+   1) Active Visitors ar Previous Sessions: product card er moto choto card,
+      pashapashi 2 ta kore  (ek screen e 4-6 jon dekha jabe)
+   2) Choto card e: Online/Offline, USER/GUEST, nam, device, IP, koto khon
+   3) Card e tap korle puro tothyo khule jabe: Phone, puro Device (screen size shoho),
+      IP (shohor + company shoho), Entered, Last seen / Entry-Exit, Time spent
+   4) Ager shob function (Clear History, More Visitor History, live time) same thakbe
+   ===================================================================== */
+
+(function injectCompactActivityStyles17() {
+    if (document.getElementById("cv-styles")) return;
+    const st = document.createElement("style");
+    st.id = "cv-styles";
+    st.textContent = `
+        #tab-activity #actv2-active-list,
+        #tab-activity #admin-activity-list-box { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+        #tab-activity .actv2-empty { grid-column: 1 / -1; }
+
+        .cv-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 10px; cursor: pointer; min-width: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        .cv-card.cv-on { background: #f0fdf4; border-color: #bbf7d0; }
+        .cv-card.cv-regb { border-color: #86efac; }
+        .cv-card.open { grid-column: 1 / -1; }
+
+        .cv-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+        .cv-st { display: flex; align-items: center; gap: 5px; font-size: 0.68rem; font-weight: 800; color: #64748b; }
+        .cv-on .cv-st { color: #15803d; }
+        .cv-dot { width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; flex-shrink: 0; }
+        .cv-on .cv-dot { background: #22c55e; animation: cvPulse 1.4s ease-in-out infinite; }
+        @keyframes cvPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+        .cv-tag { font-size: 0.6rem; font-weight: 800; padding: 1px 7px; border-radius: 5px; letter-spacing: 0.3px; white-space: nowrap; }
+        .cv-tag.reg { background: #dcfce7; color: #15803d; }
+        .cv-tag.gst { background: #f1f5f9; color: #64748b; }
+
+        .cv-name { font-size: 0.9rem; font-weight: 800; color: #0f172a; margin: 7px 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .cv-sm { font-size: 0.72rem; color: #64748b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.5; }
+        .cv-bot { display: flex; align-items: center; justify-content: space-between; margin-top: 7px; padding-top: 7px; border-top: 1px solid #e5e7eb; }
+        .cv-dur { display: flex; align-items: center; gap: 5px; color: #64748b; }
+        .cv-dur i { font-size: 0.78rem; }
+        #tab-activity .cv-card .actv2-dur,
+        #tab-activity .cv-card .cv-pdur { color: #be185d; font-size: 0.92rem; font-weight: 800; }
+        .cv-chev { font-size: 0.72rem; color: #94a3b8; transition: transform 0.2s; }
+        .cv-card.open .cv-chev { transform: rotate(180deg); }
+
+        .cv-detail { display: none; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #e2e8f0; cursor: default; }
+        .cv-card.open .cv-detail { display: block; }
+        .cv-kv { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 0.8rem; }
+        .cv-kv > span:first-child { color: #64748b; white-space: nowrap; }
+        .cv-kv > span:last-child { color: #0f172a; text-align: right; min-width: 0; word-break: break-word; }
+        .cv-ip { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 9px 11px; margin: 6px 0; }
+        .cv-ip small { display: block; font-size: 0.66rem; font-weight: 800; letter-spacing: 0.4px; color: #475569; }
+        .cv-ip b { display: block; font-size: 1.1rem; color: #be185d; font-weight: 800; word-break: break-all; margin-top: 2px; }
+        .cv-ip span { font-size: 0.72rem; color: #64748b; }
+    `;
+    document.head.appendChild(st);
+})();
+
+/* "More Visitor History" e ekhon 4 ta dekhabe (2 ta row), 3 noy */
+(function fixPrevLimit17() {
+    let v = 4;
+    try {
+        Object.defineProperty(window, "__actv2PrevLimit", {
+            configurable: true,
+            get: function () { return v; },
+            set: function (x) { v = (Number(x) === 3) ? 4 : x; }
+        });
+    } catch (e) {}
+})();
+
+window.__cvOpen = window.__cvOpen || {};
+
+function cvShortDevice(name) {
+    return String(name || "Unknown Device").replace(/\s*\([^)]*\)/g, "");
+}
+
+function cvIsReg(act) {
+    return act.isRegistered !== undefined ? Boolean(act.isRegistered) : Boolean(act.phone);
+}
+
+function cvName(act, isReg) {
+    if (!isReg) return "Guest";
+    let n = String(act.accountName || "").trim();
+    if (!n) n = String(act.userName || "").split(" (")[0].trim();
+    return n || "Customer";
+}
+
+function cvIpBox(act) {
+    const loc = getActivityLocationText(act);
+    if (!act.clientIp) {
+        return `<div class="cv-ip"><small>IP ADDRESS</small><b style="color:#94a3b8;">N/A</b><span>IP পাওয়া যায়নি</span></div>`;
+    }
+    return `<div class="cv-ip"><small>IP ADDRESS</small><b>${escapeHtmlAttr(act.clientIp)}</b><span>${escapeHtmlAttr(loc || "Location unavailable")}</span></div>`;
+}
+
+function cvCardShell(act, isLive, durHtml, detailHtml) {
+    const isReg = cvIsReg(act);
+    const sid = String(act.sessionId || "");
+    const open = Boolean(window.__cvOpen[sid]);
+    return `
+        <div class="cv-card ${isLive ? "cv-on" : "cv-off"} ${isReg ? "cv-regb" : ""} ${open ? "open" : ""}" data-sid="${escapeHtmlAttr(sid)}" role="button" tabindex="0">
+            <div class="cv-top">
+                <span class="cv-st"><i class="cv-dot"></i>${isLive ? "Online" : "Offline"}</span>
+                <span class="cv-tag ${isReg ? "reg" : "gst"}">${isReg ? "USER" : "GUEST"}</span>
+            </div>
+            <div class="cv-name">${escapeHtmlAttr(cvName(act, isReg))}</div>
+            <div class="cv-sm">${escapeHtmlAttr(cvShortDevice(act.deviceName))}</div>
+            <div class="cv-sm">${escapeHtmlAttr(act.clientIp || "IP N/A")}</div>
+            <div class="cv-bot">
+                <span class="cv-dur"><i class="fa-regular fa-clock"></i>${durHtml}</span>
+                <i class="fa-solid fa-chevron-down cv-chev"></i>
+            </div>
+            <div class="cv-detail">${detailHtml}</div>
+        </div>
+    `;
+}
+
+function cvDeviceRow(act) {
+    const scr = act.screenInfo ? ` <span style="color:#94a3b8;">(${escapeHtmlAttr(act.screenInfo)})</span>` : "";
+    return `<div class="cv-kv"><span>Device</span><span>${escapeHtmlAttr(act.deviceName || "Unknown Device")}${scr}</span></div>`;
+}
+
+/* patch 5 er function override: Active visitor card */
+function buildActiveVisitorCard(act, now, durMap) {
+    const enteredTs = Number(act.enteredAt || now);
+    const lastTs = Number(act.lastActiveAt || enteredTs);
+    const isReg = cvIsReg(act);
+    const sid = String(act.sessionId || "");
+    const durText = formatDurationHuman(Math.max(0, Math.round((now - enteredTs) / 1000)));
+    durMap[sid] = durText;
+
+    const durHtml = `<span class="actv2-dur" data-sid="${escapeHtmlAttr(sid)}">${escapeHtmlAttr(durText)}</span>`;
+    const detail = `
+        ${isReg && act.phone ? `<div class="cv-kv"><span>Phone</span><span>+88${escapeHtmlAttr(act.phone)}</span></div>` : ""}
+        ${cvDeviceRow(act)}
+        ${cvIpBox(act)}
+        <div class="cv-kv"><span>Entered</span><span>${escapeHtmlAttr(formatReadableOrderDate(enteredTs))}</span></div>
+        <div class="cv-kv"><span>Last seen</span><span>${escapeHtmlAttr(formatReadableOrderDate(lastTs))}</span></div>
+        <div class="cv-kv"><span>Time spent</span><span><span class="actv2-dur" data-sid="${escapeHtmlAttr(sid)}">${escapeHtmlAttr(durText)}</span></span></div>
+    `;
+    return cvCardShell(act, true, durHtml, detail);
+}
+
+/* patch 5 er function override: Previous session card */
+function buildPreviousVisitorCard(act) {
+    const enteredTs = Number(act.enteredAt || 0);
+    const lastTs = Number(act.lastActiveAt || enteredTs);
+    const exitTs = Number(act.exitedAt || lastTs);
+    const isReg = cvIsReg(act);
+    const durText = formatDurationHuman(Math.max(0, Number(act.durationSec || Math.round((lastTs - enteredTs) / 1000))));
+
+    const durHtml = `<span class="cv-pdur">${escapeHtmlAttr(durText)}</span>`;
+    const detail = `
+        ${isReg && act.phone ? `<div class="cv-kv"><span>Phone</span><span>+88${escapeHtmlAttr(act.phone)}</span></div>` : ""}
+        ${cvDeviceRow(act)}
+        ${cvIpBox(act)}
+        <div class="cv-kv"><span>Entry &amp; Exit</span><span>${escapeHtmlAttr(formatEntryExitRange(enteredTs, exitTs))}</span></div>
+        <div class="cv-kv"><span>Duration</span><span><span class="cv-pdur">${escapeHtmlAttr(durText)}</span></span></div>
+    `;
+    return cvCardShell(act, false, durHtml, detail);
+}
+
+/* Card e tap = open / close  (detail er bhitore tap korle bondho hobe na, jeno IP copy kora jay) */
+document.addEventListener("click", function (e) {
+    const card = e.target && e.target.closest ? e.target.closest(".cv-card") : null;
+    if (!card) return;
+    if (e.target.closest(".cv-detail")) return;
+    const sid = card.getAttribute("data-sid");
+    window.__cvOpen[sid] = !window.__cvOpen[sid];
+    window.__actv2ActiveKey = "";
+    window.__actv2PrevKey = "";
+    try { renderAdminActivitySection(); } catch (err) {}
+});
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        window.__actv2ActiveKey = "";
+        window.__actv2PrevKey = "";
+        try { renderAdminActivitySection(); } catch (e) {}
+    }, 400);
+});
