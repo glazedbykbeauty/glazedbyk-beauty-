@@ -13603,3 +13603,116 @@ window.addEventListener("load", function () {
         try { renderAdminOrdersSection(); } catch (e) {}
     }, 700);
 });
+/* =====================================================================
+   admin-fixes-20.js  -  Categories page: ছবি admin er moto GOL frame e
+   script.js er ekdom shesh e, ager shob patch er NICHE paste korun.
+   Ager kono code muchben na. Shudhu CSS, kono function bodlay na.
+
+   Ager bug: admin e ছবি gol frame e shajaleo homepage er "সব ক্যাটাগরি" page e
+   ছবি choukona/lomba ghor e boshto, tai dui pashe faka dora thakto.
+   Ekhon: admin er moto gol frame, ar admin e jemon zoom/left-right/up-down
+   korechen, hubohu temoni dekhabe.
+   ===================================================================== */
+(function injectCategoryCircle20() {
+    if (document.getElementById("cat-circle-20")) return;
+    const st = document.createElement("style");
+    st.id = "cat-circle-20";
+    st.textContent = `
+        #all-categories-grid-cards .cat-card-thumb-box {
+            width: 100% !important;
+            height: auto !important;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto 10px !important;
+            border-radius: 50% !important;
+            overflow: hidden !important;
+            border: 3px solid #fbcfe8;
+            box-sizing: border-box;
+            padding: 0 !important;
+            position: relative;
+        }
+        #all-categories-grid-cards .cat-card-thumb-box img {
+            width: 100% !important;
+            height: 100% !important;
+            max-width: none !important;
+            object-fit: cover !important;
+            display: block;
+        }
+    `;
+    document.head.appendChild(st);
+})();
+/* =====================================================================
+   admin-fixes-21.js  -  Brands page header + Brands menu icon
+   script.js er ekdom shesh e, ager shob patch er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+
+   Ja ja bodlabe:
+   1) Niche menu te "Brands" er "C" icon er jaygay dokan (store) icon
+   2) Brands page er upor er hero card: notun design (mukut watermark, ring,
+      2 ta alada chip: koyta brand + koyta ponno)
+   3) 100% Original / Fast Delivery / Secure Payment / Support 24/7:
+      ek line e 4 ta soman ghor, proti ta te gol icon
+   Baki kichu bodlay na.
+   ===================================================================== */
+
+(function injectBrandHeaderStyles21() {
+    if (document.getElementById("bh21-styles")) return;
+    const st = document.createElement("style");
+    st.id = "bh21-styles";
+    st.textContent = `
+        /* ---- Hero card ---- */
+        #brand-view .brand-hero-showcase { position: relative !important; overflow: hidden !important; border-radius: 20px !important; padding: 18px 16px 16px !important; background: linear-gradient(135deg, #fff3f9 0%, #ffd3e7 100%) !important; border: 1px solid #f9c4dc !important; box-sizing: border-box; }
+        #brand-view .brand-hero-showcase::before { content: "\\f521" !important; font-family: "Font Awesome 6 Free" !important; font-weight: 900 !important; position: absolute !important; right: -6px !important; top: -8px !important; left: auto !important; bottom: auto !important; width: auto !important; height: auto !important; font-size: 96px !important; line-height: 1 !important; color: #e83e8c !important; opacity: 0.12 !important; transform: rotate(14deg) !important; background: none !important; pointer-events: none; }
+        #brand-view .brand-hero-showcase::after { content: "" !important; position: absolute !important; right: 26px !important; bottom: -34px !important; left: auto !important; top: auto !important; width: 96px !important; height: 96px !important; border-radius: 50% !important; border: 14px solid rgba(232, 62, 140, 0.1) !important; background: none !important; pointer-events: none; }
+        #brand-view .brand-hero-showcase > * { position: relative; z-index: 1; }
+
+        #brand-view .brand-hero-kicker { display: flex !important; align-items: center; gap: 8px; font-size: 0.7rem !important; font-weight: 800 !important; letter-spacing: 1.4px !important; color: #b0155f !important; }
+        #brand-view .brand-hero-kicker::before { content: ""; width: 22px; height: 2px; border-radius: 2px; background: #d81b7a; flex-shrink: 0; }
+        #brand-view .brand-hero-heading { font-size: 1.45rem !important; line-height: 1.2 !important; margin: 8px 0 6px !important; color: #3b0f2b !important; font-weight: 800 !important; }
+        #brand-view .brand-hero-heading span { color: #d81b7a !important; }
+        #brand-view .brand-hero-sub { font-size: 0.82rem !important; line-height: 1.5; color: #6b3a55 !important; margin: 0 0 12px !important; }
+
+        /* count chips (pill container) */
+        #brand-view #brand-hero-count-pill { display: flex !important; flex-wrap: wrap; gap: 8px; background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
+        .bh21-chip { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #f4bcd6; border-radius: 999px; padding: 6px 12px; font-size: 0.76rem; font-weight: 800; color: #9d174d; }
+        .bh21-chip i { color: #d81b7a; font-size: 0.85rem; }
+
+        /* ---- Trust strip: 4 soman ghor ---- */
+        #brand-view .brand-trust-strip { display: grid !important; grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; background: none !important; border: none !important; box-shadow: none !important; padding: 0 !important; margin: 10px 0 0 !important; }
+        #brand-view .brand-trust-item { display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: flex-start !important; gap: 6px !important; text-align: center; background: #fff !important; border: 1px solid #f1e4ea !important; border-radius: 14px !important; padding: 10px 4px 8px !important; min-width: 0; box-shadow: none !important; }
+        #brand-view .brand-trust-item i { width: 34px; height: 34px; border-radius: 50%; display: flex !important; align-items: center; justify-content: center; background: #fde7f1; color: #d81b7a !important; font-size: 0.95rem !important; margin: 0 !important; }
+        #brand-view .brand-trust-item span { font-size: 0.68rem !important; font-weight: 700 !important; line-height: 1.25 !important; color: #0f172a; }
+    `;
+    document.head.appendChild(st);
+})();
+
+/* 1) Niche menu: "Brands" icon = dokan (store) */
+function applyBrandNavIcon21() {
+    const icon = document.querySelector("#nav-brand i");
+    if (icon) icon.className = "fa-solid fa-store";
+}
+applyBrandNavIcon21();
+window.addEventListener("load", applyBrandNavIcon21);
+
+/* 2) Hero count: 2 ta alada chip */
+function applyBrandChips21() {
+    const pill = document.getElementById("brand-hero-count-pill");
+    if (!pill) return;
+    const brandCount = (Array.isArray(brands) ? brands : []).filter(function (b) {
+        const n = getBrandName(b);
+        return n && n !== "সব ব্র্যান্ড";
+    }).length;
+    const prodCount = Array.isArray(allProducts) ? allProducts.length : 0;
+    pill.innerHTML =
+        `<span class="bh21-chip"><i class="fa-solid fa-award"></i>${brandCount}টি প্রিমিয়াম ব্র্যান্ড</span>` +
+        `<span class="bh21-chip"><i class="fa-solid fa-box"></i>${prodCount}টি পণ্য</span>`;
+}
+
+const __origRenderBrandsUI21 = renderBrandsUI;
+renderBrandsUI = function () {
+    __origRenderBrandsUI21.apply(this, arguments);
+    try { applyBrandChips21(); } catch (e) {}
+};
+
+window.addEventListener("load", function () {
+    setTimeout(function () { try { applyBrandChips21(); } catch (e) {} }, 300);
+});
