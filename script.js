@@ -12969,3 +12969,637 @@ window.addEventListener("load", function () {
         try { renderAdminActivitySection(); } catch (e) {}
     }, 400);
 });
+/* =====================================================================
+   admin-fixes-18.js
+   script.js er ekdom shesh e, ager shob patch er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+   (Ei file nijei shompurno, onno patch er upor nirbhor kore na.)
+
+   Ja ja hobe:
+   A) Products option:
+      - Category er moto: upore "Total Products" card, Search box (click korle shob
+        product suggest, likhle filter), suggestion e click korle oi product card chole ashe
+      - Proti product card e serial (#01, #02...) + brand
+   B) Orders option:
+      - Notun "History" option: Today / Yesterday / Last 7 days / Last 30 days
+        (Bangladesh time onujayi, raat 12 ta theke notun din)
+      - Pending / Approved / Delivered / Rejected click korle SHOB shomoyer oi status er
+        shob order ashbe (date filter er shathe milabe na). Date option alada.
+      - Proti pill e choto number (koyta order), history chip e-o number
+      - Proti order card e serial (#01, #02...) - status change hole oi list theke
+        sore jabe ar serial nijei thik hoye jabe
+      - Notun order e thik somoy (createdAt) save hobe
+   ===================================================================== */
+
+(function injectStyles18() {
+    if (document.getElementById("s18-styles")) return;
+    const st = document.createElement("style");
+    st.id = "s18-styles";
+    st.textContent = `
+        /* ---------- Products tools ---------- */
+        .pf18-sum { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 20px; background: linear-gradient(135deg, #3b0f2b, #6d1a4d); color: #fff; margin: 6px 0 12px; box-shadow: 0 8px 20px rgba(59, 15, 43, 0.25); box-sizing: border-box; }
+        .pf18-sum-ico { width: 46px; height: 46px; border-radius: 14px; background: rgba(255, 255, 255, 0.14); display: flex; align-items: center; justify-content: center; font-size: 1.25rem; color: #ffb3d9; flex-shrink: 0; }
+        .pf18-sum-main { flex: 1; min-width: 0; }
+        .pf18-sum-main span { display: block; font-size: 0.68rem; letter-spacing: 0.8px; font-weight: 800; color: #f9a8d4; }
+        .pf18-sum-main b { display: block; font-size: 1.9rem; line-height: 1.1; font-weight: 800; }
+        .pf18-sum-main small { display: block; font-size: 0.72rem; opacity: 0.85; margin-top: 2px; }
+        .pf18-sum-side { text-align: center; background: rgba(255, 255, 255, 0.12); border-radius: 14px; padding: 7px 12px; flex-shrink: 0; }
+        .pf18-sum-side small { display: block; font-size: 0.62rem; letter-spacing: 0.5px; color: #f9a8d4; font-weight: 700; }
+        .pf18-sum-side b { font-size: 1.15rem; font-weight: 800; }
+
+        .pf18-search { position: relative; margin-bottom: 12px; }
+        .pf18-field { display: flex; align-items: center; gap: 8px; background: #fff; border: 1.5px solid #f9a8d4; border-radius: 999px; padding: 0 12px; box-sizing: border-box; }
+        .pf18-field:focus-within { border-color: #d81b7a; box-shadow: 0 0 0 3px rgba(216, 27, 122, 0.12); }
+        .pf18-field > i { color: #d81b7a; }
+        .pf18-field input { flex: 1; min-width: 0; border: none; outline: none; background: transparent; padding: 12px 0; font-size: 0.92rem; font-family: inherit; color: #0f172a; }
+        .pf18-clear { display: none; width: 24px; height: 24px; border: none; border-radius: 50%; background: #e2e8f0; color: #334155; font-size: 0.72rem; cursor: pointer; align-items: center; justify-content: center; padding: 0; flex-shrink: 0; }
+        .pf18-sug { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 30; background: #fff; border: 1px solid #fbcfe8; border-radius: 18px; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2); max-height: 300px; overflow-y: auto; display: none; padding: 6px; box-sizing: border-box; }
+        .pf18-sug.open { display: block; }
+        .pf18-sug-head { font-size: 0.7rem; font-weight: 800; color: #9d174d; padding: 6px 10px 4px; letter-spacing: 0.4px; }
+        .pf18-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; cursor: pointer; }
+        .pf18-item:hover, .pf18-item:active { background: #fff1f7; }
+        .pf18-no { width: 26px; height: 26px; border-radius: 50%; background: #fce7f3; color: #be185d; font-size: 0.68rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .pf18-img { width: 36px; height: 36px; border-radius: 10px; object-fit: cover; background: #fce7f3; flex-shrink: 0; border: 1px solid #fbcfe8; }
+        .pf18-name { flex: 1; min-width: 0; font-size: 0.86rem; font-weight: 700; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pf18-name small { display: block; font-size: 0.7rem; font-weight: 500; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; }
+        .pf18-extra { font-size: 0.66rem; font-weight: 800; white-space: nowrap; padding: 2px 8px; border-radius: 999px; }
+        .pf18-st-a { background: #dcfce7; color: #15803d; }
+        .pf18-st-c { background: #fef3c7; color: #b45309; }
+        .pf18-st-o { background: #fee2e2; color: #b91c1c; }
+        .pf18-sug-empty { padding: 14px; text-align: center; color: #94a3b8; font-size: 0.82rem; }
+        .pf18-empty { display: none; text-align: center; color: #94a3b8; font-size: 0.84rem; padding: 14px; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 14px; margin-bottom: 10px; }
+        .pf18-headrow, .ord18-headrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+        .pf18-badge, .ord18-no { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-size: 0.74rem; font-weight: 800; padding: 3px 12px; border-radius: 999px; box-shadow: 0 4px 10px rgba(216, 27, 122, 0.3); }
+        .pf18-chip, .ord18-day { background: #fff0f7; color: #9d174d; border: 1px solid #fbcfe8; font-size: 0.7rem; font-weight: 800; padding: 3px 10px; border-radius: 999px; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .pf18-flash { animation: pf18Flash 1.8s ease; }
+        @keyframes pf18Flash { 0%, 100% { box-shadow: 0 0 0 0 rgba(216, 27, 122, 0); } 20%, 60% { box-shadow: 0 0 0 4px rgba(216, 27, 122, 0.45); } }
+
+        /* ---------- Orders ---------- */
+        #admin-order-filter-pills .ord-pill-btn[data-cnt]::after { content: attr(data-cnt); display: inline-block; margin-left: 6px; min-width: 18px; padding: 1px 6px; border-radius: 999px; background: rgba(15, 23, 42, 0.1); font-size: 0.68rem; font-weight: 800; text-align: center; line-height: 1.4; }
+        #ord18-bar { margin: 10px 0 12px; }
+        .ord18-lbl { font-size: 0.74rem; font-weight: 800; color: #9d174d; letter-spacing: 0.3px; margin: 0 2px 8px; display: flex; align-items: center; gap: 6px; }
+        .ord18-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+        .ord18-chip { border: 1px solid #fbcfe8; background: #fff7fb; color: #9d174d; border-radius: 999px; padding: 7px 12px; font-size: 0.78rem; font-weight: 800; cursor: pointer; font-family: inherit; }
+        .ord18-chip::after { content: attr(data-cnt); margin-left: 6px; background: #fce7f3; border-radius: 999px; padding: 1px 7px; font-size: 0.68rem; }
+        .ord18-chip.on { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; border-color: transparent; box-shadow: 0 4px 10px rgba(216, 27, 122, 0.3); }
+        .ord18-chip.on::after { background: rgba(255, 255, 255, 0.25); }
+        .ord18-show { margin: 10px 2px 0; font-size: 0.8rem; color: #475569; }
+        .ord18-show b { color: #be185d; font-size: 1rem; }
+        .ord18-empty { display: none; margin-top: 10px; text-align: center; color: #94a3b8; font-size: 0.84rem; padding: 14px; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 14px; }
+    `;
+    document.head.appendChild(st);
+})();
+
+function s18Pad(n) { return String(n).padStart(2, "0"); }
+
+/* =====================================================================
+   A) PRODUCTS: summary + search + serial
+   ===================================================================== */
+window.__pf18 = { q: "", sel: null };
+
+function pf18Items() {
+    return (Array.isArray(allProducts) ? allProducts : []).map(function (p, i) {
+        return {
+            id: String(p.id), serial: i + 1,
+            name: String(p.name || ""), brand: String(p.brand || ""), cat: String(p.category || ""),
+            img: p.img || "", stock: p.stock || "Available"
+        };
+    });
+}
+
+function pf18Match(it, q) {
+    return it.name.toLowerCase().indexOf(q) > -1 || it.brand.toLowerCase().indexOf(q) > -1 || it.cat.toLowerCase().indexOf(q) > -1;
+}
+
+function pf18CardFor(id) {
+    const a = document.getElementById("prod-name-" + id);
+    return a ? a.closest(".modern-admin-prod-card") : null;
+}
+
+function pf18EnsureTools() {
+    const box = document.getElementById("admin-product-list-box");
+    if (!box || !box.parentNode) return false;
+    if (document.getElementById("pf18-tools")) return true;
+
+    /* ager (sada) search box ta lukiye dewa, notun ta tar jaygay */
+    const oldInput = document.getElementById("admin-prod-search-input");
+    if (oldInput) {
+        const holder = oldInput.closest(".order-search-box") || oldInput.parentElement;
+        if (holder) holder.style.display = "none";
+        oldInput.value = "";
+    }
+
+    const wrap = document.createElement("div");
+    wrap.id = "pf18-tools";
+    wrap.innerHTML = `
+        <div class="pf18-sum">
+            <div class="pf18-sum-ico"><i class="fa-solid fa-cube"></i></div>
+            <div class="pf18-sum-main"><span>TOTAL PRODUCTS</span><b id="pf18-total">00</b><small id="pf18-note"></small></div>
+            <div class="pf18-sum-side"><small>SHOWING</small><b id="pf18-show">00</b></div>
+        </div>
+        <div class="pf18-search">
+            <div class="pf18-field">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="text" id="pf18-input" placeholder="প্রোডাক্ট খুঁজুন... (লিখলেই সাজেস্ট করবে)" autocomplete="off">
+                <button type="button" class="pf18-clear" id="pf18-clear" aria-label="Clear"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="pf18-sug" id="pf18-sug"></div>
+        </div>
+        <div class="pf18-empty" id="pf18-empty">এই নামে কোনো প্রোডাক্ট পাওয়া যায়নি।</div>
+    `;
+    box.parentNode.insertBefore(wrap, box);
+
+    const input = document.getElementById("pf18-input");
+    const clear = document.getElementById("pf18-clear");
+    const sug = document.getElementById("pf18-sug");
+
+    input.addEventListener("focus", pf18RenderSug);
+    input.addEventListener("click", pf18RenderSug);
+    input.addEventListener("input", function () {
+        window.__pf18.q = input.value;
+        window.__pf18.sel = null;
+        clear.style.display = input.value ? "inline-flex" : "none";
+        pf18RenderSug();
+        pf18Apply();
+    });
+    clear.addEventListener("click", function () {
+        window.__pf18.q = ""; window.__pf18.sel = null;
+        input.value = "";
+        clear.style.display = "none";
+        sug.classList.remove("open");
+        pf18Apply();
+        input.focus();
+    });
+    sug.addEventListener("click", function (e) {
+        const it = e.target.closest(".pf18-item");
+        if (it) pf18Select(it.getAttribute("data-id"));
+    });
+    return true;
+}
+
+document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".pf18-search")) return;
+    document.querySelectorAll(".pf18-sug.open").forEach(function (s) { s.classList.remove("open"); });
+});
+
+function pf18StockCls(s) { return s === "Coming Soon" ? "pf18-st-c" : (s === "Stock Out" ? "pf18-st-o" : "pf18-st-a"); }
+
+function pf18RenderSug() {
+    const sug = document.getElementById("pf18-sug");
+    if (!sug) return;
+    const st = window.__pf18;
+    const items = pf18Items();
+    const q = st.sel !== null ? "" : st.q.trim().toLowerCase();
+    const list = items.filter(function (it) { return !q || pf18Match(it, q); });
+
+    let html = "";
+    if (!items.length) {
+        html = `<div class="pf18-sug-empty">এখনো কোনো প্রোডাক্ট যোগ করা হয়নি।</div>`;
+    } else if (!list.length) {
+        html = `<div class="pf18-sug-empty">"${escapeHtmlAttr(st.q)}" নামে কোনো প্রোডাক্ট নেই।</div>`;
+    } else {
+        html = `<div class="pf18-sug-head">${q ? `মিলেছে ${list.length}টি` : `সেভ করা প্রোডাক্ট (${items.length}টি)`} — ক্লিক করুন</div>` +
+            list.map(function (it) {
+                return `<div class="pf18-item" data-id="${escapeHtmlAttr(it.id)}">
+                    <span class="pf18-no">${s18Pad(it.serial)}</span>
+                    ${it.img ? `<img class="pf18-img" loading="lazy" src="${escapeHtmlAttr(it.img)}" alt="" onerror="this.style.visibility='hidden'">` : ""}
+                    <span class="pf18-name">${escapeHtmlAttr(it.name)}<small>${escapeHtmlAttr([it.brand, it.cat].filter(Boolean).join(" · "))}</small></span>
+                    <span class="pf18-extra ${pf18StockCls(it.stock)}">${escapeHtmlAttr(it.stock)}</span>
+                </div>`;
+            }).join("");
+    }
+    sug.innerHTML = html;
+    sug.classList.add("open");
+}
+
+function pf18Select(id) {
+    const it = pf18Items().find(function (x) { return x.id === String(id); });
+    if (!it) return;
+    window.__pf18.sel = it.id;
+    window.__pf18.q = it.name;
+    const input = document.getElementById("pf18-input");
+    const clear = document.getElementById("pf18-clear");
+    const sug = document.getElementById("pf18-sug");
+    if (input) input.value = it.name;
+    if (clear) clear.style.display = "inline-flex";
+    if (sug) sug.classList.remove("open");
+
+    pf18Apply();
+    setTimeout(function () {
+        const card = pf18CardFor(it.id);
+        if (!card) return;
+        try { card.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) { card.scrollIntoView(); }
+        card.classList.remove("pf18-flash");
+        void card.offsetWidth;
+        card.classList.add("pf18-flash");
+    }, 60);
+}
+
+function pf18Apply() {
+    const st = window.__pf18;
+    const items = pf18Items();
+
+    if (st.sel !== null && !items.some(function (i) { return i.id === st.sel; })) {
+        st.sel = null; st.q = "";
+        const input = document.getElementById("pf18-input");
+        const clear = document.getElementById("pf18-clear");
+        if (input) input.value = "";
+        if (clear) clear.style.display = "none";
+    }
+
+    const q = st.q.trim().toLowerCase();
+    let shown = 0;
+    items.forEach(function (it) {
+        const card = pf18CardFor(it.id);
+        if (!card) return;
+        const ok = st.sel !== null ? it.id === st.sel : (!q || pf18Match(it, q));
+        card.style.display = ok ? "" : "none";
+        if (ok) shown++;
+    });
+
+    const avail = items.filter(function (i) { return i.stock === "Available"; }).length;
+    const coming = items.filter(function (i) { return i.stock === "Coming Soon"; }).length;
+    const out = items.filter(function (i) { return i.stock === "Stock Out"; }).length;
+
+    const set = function (id, v) { const el = document.getElementById(id); if (el) el.innerText = v; };
+    set("pf18-total", s18Pad(items.length));
+    set("pf18-show", s18Pad(shown));
+    set("pf18-note", `Available ${avail} · Coming Soon ${coming} · Stock Out ${out}`);
+    const empty = document.getElementById("pf18-empty");
+    if (empty) empty.style.display = (items.length > 0 && shown === 0) ? "block" : "none";
+}
+
+function pf18Decorate() {
+    pf18Items().forEach(function (it) {
+        const card = pf18CardFor(it.id);
+        if (!card) return;
+        card.style.marginTop = "14px";
+        let head = card.querySelector(":scope > .pf18-headrow");
+        if (!head) {
+            head = document.createElement("div");
+            head.className = "pf18-headrow";
+            card.insertBefore(head, card.firstChild);
+        }
+        head.innerHTML = `<span class="pf18-badge">#${s18Pad(it.serial)}</span><span class="pf18-chip">${escapeHtmlAttr(it.brand || it.cat || "Product")}</span>`;
+    });
+}
+
+function pf18Refresh() {
+    if (!pf18EnsureTools()) return;
+    pf18Decorate();
+    pf18Apply();
+}
+
+const __origRenderAdminProductListSection18 = renderAdminProductListSection;
+renderAdminProductListSection = function () {
+    __origRenderAdminProductListSection18();
+    try { pf18Refresh(); } catch (e) {}
+};
+
+/* =====================================================================
+   B) ORDERS: history filter + counts + serial
+   ===================================================================== */
+window.__ord18Date = "all";
+
+function ord18Now() {
+    return (typeof nowSrv13 === "function") ? nowSrv13() : Date.now();
+}
+
+/* Bangladesh (UTC+6) onujayi din er number */
+function ord18DayIdx(ts) {
+    return Math.floor((Number(ts) + 6 * 3600 * 1000) / 86400000);
+}
+
+function ord18Ts(ord) {
+    if (!ord) return 0;
+    const c = Number(ord.createdAt);
+    if (Number.isFinite(c) && c > 0) return c;
+    const raw = String(ord.date || "");
+    const t = Date.parse(raw);
+    if (Number.isFinite(t)) return t;
+    const m = raw.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+    if (m) {
+        let h = Number(m[4]);
+        const ap = (m[7] || "").toUpperCase();
+        if (ap === "PM" && h < 12) h += 12;
+        if (ap === "AM" && h === 12) h = 0;
+        const t2 = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]), h, Number(m[5]), Number(m[6] || 0)).getTime();
+        if (Number.isFinite(t2)) return t2;
+    }
+    return 0;
+}
+
+function ord18InRange(ts, key, now) {
+    if (key === "all") return true;
+    if (!ts) return false;
+    const today = ord18DayIdx(now);
+    const d = ord18DayIdx(ts);
+    if (key === "today") return d === today;
+    if (key === "yesterday") return d === today - 1;
+    if (key === "7d") return d >= today - 6 && d <= today;
+    if (key === "30d") return d >= today - 29 && d <= today;
+    return true;
+}
+
+function ord18DayLabel(ts, now) {
+    if (!ts) return "";
+    const d = ord18DayIdx(ts), today = ord18DayIdx(now);
+    if (d === today) return "Today";
+    if (d === today - 1) return "Yesterday";
+    const dt = new Date(Number(ts) + 6 * 3600 * 1000);
+    const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${dt.getUTCDate()} ${mon[dt.getUTCMonth()]}`;
+}
+
+const ORD18_CHIPS = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "Last 7 days"], ["30d", "Last 30 days"]];
+const ORD18_LABELS = { today: "Today", yesterday: "Yesterday", "7d": "Last 7 days", "30d": "Last 30 days" };
+
+function ord18EnsureUI() {
+    const pills = document.getElementById("admin-order-filter-pills");
+    if (!pills || document.getElementById("ord18-bar")) return;
+
+    const bar = document.createElement("div");
+    bar.id = "ord18-bar";
+    bar.innerHTML = `
+        <div class="ord18-lbl"><i class="fa-regular fa-calendar-days"></i> History (Bangladesh time)</div>
+        <div class="ord18-chips">${ORD18_CHIPS.map(function (c) { return `<button type="button" class="ord18-chip" data-d="${c[0]}" data-cnt="0">${c[1]}</button>`; }).join("")}</div>
+        <div class="ord18-show" id="ord18-show"></div>
+        <div class="ord18-empty" id="ord18-empty">এই সময়ে কোনো অর্ডার নেই।</div>
+    `;
+    pills.insertAdjacentElement("afterend", bar);
+
+    bar.querySelectorAll(".ord18-chip").forEach(function (b) {
+        b.addEventListener("click", function () {
+            const k = b.getAttribute("data-d");
+            window.__ord18Date = window.__ord18Date === k ? "all" : k;
+            if (window.__ord18Date !== "all") currentAdminOrderFilter = "All";
+            renderAdminOrdersSection();
+        });
+    });
+}
+
+function ord18Post() {
+    const box = document.getElementById("admin-orders-container");
+    if (!box) return;
+    ord18EnsureUI();
+
+    const raw = safeJsonParse("sw_orders", []);
+    const orders = Array.isArray(raw) ? raw.filter(Boolean) : [];
+    const byId = new Map(orders.map(function (o) { return [String(o.id), o]; }));
+    const now = ord18Now();
+    const date = window.__ord18Date || "all";
+
+    /* status pill er number */
+    const cnt = { all: orders.length, pending: 0, approved: 0, delivered: 0, rejected: 0 };
+    orders.forEach(function (o) {
+        const s = normalizeOrderStatus(o.status).toLowerCase();
+        if (cnt[s] !== undefined) cnt[s]++;
+    });
+    document.querySelectorAll("#admin-order-filter-pills .ord-pill-btn").forEach(function (btn) {
+        const key = String(btn.innerText || "").trim().toLowerCase();
+        if (cnt[key] !== undefined) btn.setAttribute("data-cnt", String(cnt[key]));
+        if (date !== "all") btn.classList.remove("active");
+    });
+
+    /* history chip er number + active */
+    document.querySelectorAll("#ord18-bar .ord18-chip").forEach(function (ch) {
+        const k = ch.getAttribute("data-d");
+        const n = orders.filter(function (o) { return ord18InRange(ord18Ts(o), k, now); }).length;
+        ch.setAttribute("data-cnt", String(n));
+        ch.classList.toggle("on", date === k);
+    });
+
+    /* card gulo: date filter + serial */
+    const cards = Array.prototype.filter.call(box.children, function (c) {
+        return c.querySelector && c.querySelector(".order-card-id");
+    });
+    let shown = 0;
+    cards.forEach(function (card) {
+        const m = String(card.querySelector(".order-card-id").innerText || "").match(/#\s*(\d+)/);
+        const ord = m ? byId.get(m[1]) : null;
+        const ts = ord ? ord18Ts(ord) : 0;
+        const ok = date === "all" || (ord && ord18InRange(ts, date, now));
+        card.style.display = ok ? "" : "none";
+        if (!ok) return;
+        shown++;
+
+        let head = card.querySelector(":scope > .ord18-headrow");
+        if (!head) {
+            head = document.createElement("div");
+            head.className = "ord18-headrow";
+            card.insertBefore(head, card.firstChild);
+        }
+        const html = `<span class="ord18-no">#${s18Pad(shown)}</span><span class="ord18-day">${escapeHtmlAttr(ord18DayLabel(ts, now))}</span>`;
+        if (head.getAttribute("data-h") !== html) {
+            head.innerHTML = html;
+            head.setAttribute("data-h", html);
+        }
+    });
+
+    const label = date !== "all" ? ORD18_LABELS[date] : (currentAdminOrderFilter || "All");
+    const showEl = document.getElementById("ord18-show");
+    if (showEl) showEl.innerHTML = `<b>${s18Pad(shown)}</b> টি অর্ডার দেখাচ্ছে · ${escapeHtmlAttr(label)}`;
+    const empty = document.getElementById("ord18-empty");
+    if (empty) empty.style.display = (date !== "all" && cards.length > 0 && shown === 0) ? "block" : "none";
+}
+
+const __origRenderAdminOrdersSection18 = renderAdminOrdersSection;
+renderAdminOrdersSection = function () {
+    __origRenderAdminOrdersSection18();
+    try { ord18Post(); } catch (e) {}
+};
+
+/* Status pill (Pending/Approved/...) chaple date filter bondho, shob shomoyer oi status er order */
+const __origSetAdminOrderFilter18 = setAdminOrderFilter;
+setAdminOrderFilter = function (filterName, btnEl) {
+    window.__ord18Date = "all";
+    __origSetAdminOrderFilter18(filterName, btnEl);
+};
+
+/* Notun order e thik somoy (createdAt) save */
+const __origFinalizeAppOrder18 = finalizeAppOrder;
+finalizeAppOrder = function () {
+    const before = (safeJsonParse("sw_orders", []) || []).length;
+    const result = __origFinalizeAppOrder18.apply(this, arguments);
+    try {
+        const orders = safeJsonParse("sw_orders", []);
+        if (Array.isArray(orders) && orders.length > before && orders[0] && !orders[0].createdAt) {
+            orders[0].createdAt = ord18Now();
+            safeLocalStorageSet("sw_orders", orders);
+        }
+    } catch (e) {}
+    return result;
+};
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        try { pf18Refresh(); } catch (e) {}
+        try { ord18Post(); } catch (e) {}
+    }, 600);
+});
+/* =====================================================================
+   admin-fixes-19.js  -  Orders section er design thik kora
+   script.js er ekdom shesh e, admin-fixes-18.js code er NICHE paste korun.
+   Ager kono code muchben na. (Eta 18 er upor nirbhor kore, tai 18 thaka lagbe.)
+
+   Ja ja bodlabe:
+   1) All / Pending / Approved / Delivered / Rejected : ek line e 5 ta soman tile,
+      upore boro number (koyta order), niche nam
+   2) History: ekta card e 4 ta tile (Today / Yesterday / 7 Days / 30 Days)
+      upore number, niche nam. Chalu thakle "Show all" button ashbe
+   3) "Showing" bar: ekta sundor line e koyta order dekhacche + kon filter
+   Serial (#01...) ager moto order card e thakbe.
+   ===================================================================== */
+
+(function injectOrderUiStyles19() {
+    if (document.getElementById("s19-styles")) return;
+    const st = document.createElement("style");
+    st.id = "s19-styles";
+    st.textContent = `
+        /* ---- Status tiles ---- */
+        #admin-order-filter-pills { display: grid !important; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+        #admin-order-filter-pills .ord-pill-btn { display: flex !important; flex-direction: column-reverse; align-items: center; justify-content: center; gap: 2px; min-width: 0; margin: 0 !important; padding: 8px 2px !important; font-size: 0.64rem !important; font-weight: 800 !important; line-height: 1.2; border-radius: 14px !important; white-space: nowrap; text-align: center; }
+        #admin-order-filter-pills .ord-pill-btn[data-cnt]::after { content: attr(data-cnt) !important; display: block !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; background: none !important; font-size: 1.15rem !important; font-weight: 800 !important; line-height: 1.1 !important; }
+
+        /* ---- History card ---- */
+        #ord18-bar.ord19-card { background: #fff; border: 1px solid #fbcfe8; border-radius: 18px; padding: 10px; margin: 0 0 4px; box-sizing: border-box; }
+        .ord19-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 0.78rem; font-weight: 800; color: #9d174d; }
+        .ord19-head small { font-weight: 600; color: #94a3b8; margin-left: 4px; }
+        .ord19-reset { display: none; border: none; background: #fee2e2; color: #b91c1c; font-size: 0.68rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; cursor: pointer; font-family: inherit; }
+        .ord19-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+        .ord19-chip { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 2px; border: 1px solid #fbcfe8; background: #fff7fb; border-radius: 14px; cursor: pointer; font-family: inherit; min-width: 0; margin: 0; }
+        .ord19-chip::after { content: none !important; }
+        .ord19-n { font-size: 1.1rem; font-weight: 800; color: #be185d; line-height: 1.1; }
+        .ord19-t { font-size: 0.64rem; font-weight: 800; color: #9d174d; white-space: nowrap; }
+        .ord19-chip.on { background: linear-gradient(135deg, #d81b7a, #ee4a92); border-color: transparent; box-shadow: 0 4px 10px rgba(216, 27, 122, 0.3); }
+        .ord19-chip.on .ord19-n, .ord19-chip.on .ord19-t { color: #fff; }
+
+        /* ---- Showing bar ---- */
+        .ord19-showbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 10px 0; padding: 9px 12px; background: #fff7fb; border: 1px solid #fbcfe8; border-radius: 14px; font-size: 0.82rem; color: #475569; box-sizing: border-box; }
+        .ord19-showbar b { font-size: 1rem; color: #be185d; font-weight: 800; }
+        .ord19-tag { background: linear-gradient(90deg, #d81b7a, #ee4a92); color: #fff; font-size: 0.7rem; font-weight: 800; padding: 3px 11px; border-radius: 999px; white-space: nowrap; }
+    `;
+    document.head.appendChild(st);
+})();
+
+/* ager ord18EnsureUI er jaygay (function override) */
+function ord18EnsureUI() {
+    const pills = document.getElementById("admin-order-filter-pills");
+    if (!pills || document.getElementById("ord18-bar")) return;
+
+    const bar = document.createElement("div");
+    bar.id = "ord18-bar";
+    bar.className = "ord19-card";
+    const chips = [["today", "Today"], ["yesterday", "Yesterday"], ["7d", "7 Days"], ["30d", "30 Days"]];
+    bar.innerHTML = `
+        <div class="ord19-head">
+            <span><i class="fa-regular fa-calendar-days"></i> History<small>Bangladesh time</small></span>
+            <button type="button" class="ord19-reset" id="ord19-reset">Show all ✕</button>
+        </div>
+        <div class="ord19-grid">
+            ${chips.map(function (c) { return `<button type="button" class="ord18-chip ord19-chip" data-d="${c[0]}"><span class="ord19-n">0</span><span class="ord19-t">${c[1]}</span></button>`; }).join("")}
+        </div>
+    `;
+    pills.insertAdjacentElement("afterend", bar);
+
+    const show = document.createElement("div");
+    show.id = "ord18-show";
+    show.className = "ord19-showbar";
+    bar.insertAdjacentElement("afterend", show);
+
+    const empty = document.createElement("div");
+    empty.id = "ord18-empty";
+    empty.className = "ord18-empty";
+    empty.innerText = "এই সময়ে কোনো অর্ডার নেই।";
+    show.insertAdjacentElement("afterend", empty);
+
+    bar.querySelectorAll(".ord19-chip").forEach(function (b) {
+        b.addEventListener("click", function () {
+            const k = b.getAttribute("data-d");
+            window.__ord18Date = window.__ord18Date === k ? "all" : k;
+            if (window.__ord18Date !== "all") currentAdminOrderFilter = "All";
+            renderAdminOrdersSection();
+        });
+    });
+    document.getElementById("ord19-reset").addEventListener("click", function () {
+        window.__ord18Date = "all";
+        renderAdminOrdersSection();
+    });
+}
+
+/* ager ord18Post er jaygay (function override) */
+function ord18Post() {
+    const box = document.getElementById("admin-orders-container");
+    if (!box) return;
+    ord18EnsureUI();
+
+    const raw = safeJsonParse("sw_orders", []);
+    const orders = Array.isArray(raw) ? raw.filter(Boolean) : [];
+    const byId = new Map(orders.map(function (o) { return [String(o.id), o]; }));
+    const now = ord18Now();
+    const date = window.__ord18Date || "all";
+
+    /* status tile er number */
+    const cnt = { all: orders.length, pending: 0, approved: 0, delivered: 0, rejected: 0 };
+    orders.forEach(function (o) {
+        const s = normalizeOrderStatus(o.status).toLowerCase();
+        if (cnt[s] !== undefined) cnt[s]++;
+    });
+    document.querySelectorAll("#admin-order-filter-pills .ord-pill-btn").forEach(function (btn) {
+        const key = String(btn.innerText || "").trim().toLowerCase();
+        if (cnt[key] !== undefined) btn.setAttribute("data-cnt", String(cnt[key]));
+        if (date !== "all") btn.classList.remove("active");
+    });
+
+    /* history tile er number + active */
+    document.querySelectorAll("#ord18-bar .ord19-chip").forEach(function (ch) {
+        const k = ch.getAttribute("data-d");
+        const n = orders.filter(function (o) { return ord18InRange(ord18Ts(o), k, now); }).length;
+        const nEl = ch.querySelector(".ord19-n");
+        if (nEl) nEl.innerText = String(n);
+        ch.classList.toggle("on", date === k);
+    });
+    const reset = document.getElementById("ord19-reset");
+    if (reset) reset.style.display = date !== "all" ? "inline-block" : "none";
+
+    /* card gulo: date filter + serial */
+    const cards = Array.prototype.filter.call(box.children, function (c) {
+        return c.querySelector && c.querySelector(".order-card-id");
+    });
+    let shown = 0;
+    cards.forEach(function (card) {
+        const m = String(card.querySelector(".order-card-id").innerText || "").match(/#\s*(\d+)/);
+        const ord = m ? byId.get(m[1]) : null;
+        const ts = ord ? ord18Ts(ord) : 0;
+        const ok = date === "all" || (ord && ord18InRange(ts, date, now));
+        card.style.display = ok ? "" : "none";
+        if (!ok) return;
+        shown++;
+
+        let head = card.querySelector(":scope > .ord18-headrow");
+        if (!head) {
+            head = document.createElement("div");
+            head.className = "ord18-headrow";
+            card.insertBefore(head, card.firstChild);
+        }
+        const html = `<span class="ord18-no">#${s18Pad(shown)}</span><span class="ord18-day">${escapeHtmlAttr(ord18DayLabel(ts, now))}</span>`;
+        if (head.getAttribute("data-h") !== html) {
+            head.innerHTML = html;
+            head.setAttribute("data-h", html);
+        }
+    });
+
+    const label = date !== "all" ? ORD18_LABELS[date] : (currentAdminOrderFilter || "All");
+    const showEl = document.getElementById("ord18-show");
+    if (showEl) {
+        showEl.innerHTML = `<span><b>${s18Pad(shown)}</b> orders showing</span><span class="ord19-tag">${escapeHtmlAttr(label)}</span>`;
+    }
+    const empty = document.getElementById("ord18-empty");
+    if (empty) empty.style.display = (date !== "all" && cards.length > 0 && shown === 0) ? "block" : "none";
+}
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        try { renderAdminOrdersSection(); } catch (e) {}
+    }, 700);
+});
