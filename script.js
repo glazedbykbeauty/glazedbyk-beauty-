@@ -13716,3 +13716,15 @@ renderBrandsUI = function () {
 window.addEventListener("load", function () {
     setTimeout(function () { try { applyBrandChips21(); } catch (e) {} }, 300);
 });
+/* Brands menu icon = tags (ট্যাগ) */
+(function () {
+    function setBrandIcon() {
+        var i = document.querySelector("#nav-brand i");
+        if (i) i.className = "fa-solid fa-tags";
+    }
+    setBrandIcon();
+    window.addEventListener("load", function () {
+        setBrandIcon();
+        setTimeout(setBrandIcon, 100);
+    });
+})();
