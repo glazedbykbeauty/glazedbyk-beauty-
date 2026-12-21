@@ -14350,3 +14350,360 @@ window.addEventListener("load", function () {
         }, 700);
     });
 })();
+/* =====================================================================
+   admin-fixes-23.js
+   1) Brand + Category: search soho picker
+   2) Brand e "None" option (None dile brand name dekhabe na)
+   3) Extra photo Gallery button fix
+   ===================================================================== */
+(function () {
+    function $(id) { return document.getElementById(id); }
+    const esc = escapeHtmlAttr;
+
+    /* ---------------- Styles ---------------- */
+    const st = document.createElement("style");
+    st.id = "s23-styles";
+    st.textContent = `
+        .sp23-btn { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border: 1px solid #e2e8f0; border-radius: 18px; background: #fff; color: #0f172a; font-size: 1rem; font-family: inherit; text-align: left; cursor: pointer; }
+        .sp23-btn .sp23-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sp23-btn i { color: #d81b7a; font-size: .9rem; }
+
+        #sp23-ov { position: fixed; inset: 0; z-index: 100045; background: rgba(0,0,0,.5); display: none; align-items: flex-end; justify-content: center; }
+        #sp23-ov.open { display: flex; }
+        .sp23-sheet { width: 100%; max-width: 520px; max-height: 82vh; display: flex; flex-direction: column; background: #fff; border-radius: 24px 24px 0 0; padding: 12px 14px 16px; box-sizing: border-box; animation: sp23up .22s ease-out; }
+        @keyframes sp23up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .sp23-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 2px 10px; font-weight: 800; color: #9d174d; }
+        .sp23-x { width: 32px; height: 32px; border: none; border-radius: 50%; background: #f1f5f9; color: #334155; font-weight: 800; cursor: pointer; }
+        .sp23-search { display: flex; align-items: center; gap: 8px; border: 1.5px solid #f9a8d4; border-radius: 999px; padding: 0 12px; margin-bottom: 8px; }
+        .sp23-search i { color: #d81b7a; }
+        .sp23-search input { flex: 1; min-width: 0; border: none; outline: none; padding: 12px 0; font-size: .95rem; font-family: inherit; background: transparent; }
+        .sp23-list { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .sp23-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 10px; border-bottom: 1px solid #f1f5f9; font-size: .98rem; color: #0f172a; cursor: pointer; }
+        .sp23-item.on { color: #be185d; font-weight: 800; }
+        .sp23-item.none { color: #64748b; font-style: italic; }
+        .sp23-empty { text-align: center; padding: 20px; color: #94a3b8; font-size: .85rem; }
+
+        #pg22-extra .pg22-btns button { border: none; cursor: pointer; color: #fff; font-weight: 800; font-size: .76rem; padding: 10px 14px; border-radius: 999px; font-family: inherit; background: linear-gradient(90deg,#d81b7a,#ee4a92); }
+        #pg22-extra .pg22-btns #pg23-pick { background: #0f172a; }
+    `;
+    document.head.appendChild(st);
+
+    /* ================================================================
+       1) Searchable picker (Brand + Category)
+       ================================================================ */
+    function openPicker(sel, title, sync) {
+        let ov = $("sp23-ov");
+        if (!ov) {
+            ov = document.createElement("div");
+            ov.id = "sp23-ov";
+            ov.addEventListener("click", function (e) { if (e.target === ov) ov.classList.remove("open"); });
+            document.body.appendChild(ov);
+        }
+        ov.innerHTML = `
+            <div class="sp23-sheet">
+                <div class="sp23-head"><span>${esc(title)}</span><button type="button" class="sp23-x" id="sp23-x">✕</button></div>
+                <div class="sp23-search"><i class="fa-solid fa-magnifying-glass"></i><input type="text" id="sp23-q" placeholder="খুঁজুন..." autocomplete="off"></div>
+                <div class="sp23-list" id="sp23-list"></div>
+            </div>`;
+        ov.classList.add("open");
+
+        const list = $("sp23-list");
+        const q = $("sp23-q");
+        $("sp23-x").addEventListener("click", function () { ov.classList.remove("open"); });
+
+        const render = function () {
+            const term = q.value.trim().toLowerCase();
+            const opts = Array.from(sel.options).map(function (o, i) { return { i: i, v: o.value, t: o.text }; });
+            const shown = opts.filter(function (o) { return !term || o.t.toLowerCase().indexOf(term) > -1; });
+            if (!shown.length) {
+                list.innerHTML = `<div class="sp23-empty">কিছু পাওয়া যায়নি।</div>`;
+                return;
+            }
+            list.innerHTML = shown.map(function (o) {
+                const on = o.i === sel.selectedIndex;
+                return `<div class="sp23-item ${on ? "on" : ""} ${o.v === "" ? "none" : ""}" data-i="${o.i}"><span>${esc(o.t)}</span>${on ? '<i class="fa-solid fa-check"></i>' : ""}</div>`;
+            }).join("");
+        };
+        render();
+        q.addEventListener("input", render);
+        list.addEventListener("click", function (e) {
+            const it = e.target.closest(".sp23-item");
+            if (!it) return;
+            sel.selectedIndex = Number(it.getAttribute("data-i"));
+            sel.dispatchEvent(new Event("change", { bubbles: true }));
+            sync();
+            ov.classList.remove("open");
+        });
+        setTimeout(function () { try { q.focus(); } catch (e) {} }, 120);
+    }
+
+    function enhanceSelect(selId, title) {
+        const sel = $(selId);
+        if (!sel || sel.dataset.sp23) return;
+        sel.dataset.sp23 = "1";
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sp23-btn";
+        btn.innerHTML = `<span class="sp23-lbl"></span><i class="fa-solid fa-magnifying-glass"></i>`;
+        sel.style.display = "none";
+        sel.parentNode.insertBefore(btn, sel.nextSibling);
+
+        const sync = function () {
+            const o = sel.options[sel.selectedIndex];
+            btn.querySelector(".sp23-lbl").textContent = o ? o.text : "Select";
+        };
+        sync();
+        new MutationObserver(sync).observe(sel, { childList: true });
+        sel.addEventListener("change", sync);
+        btn.addEventListener("click", function () { openPicker(sel, title, sync); });
+    }
+
+    /* ================================================================
+       2) Brand "None" option
+       ================================================================ */
+    function fixBrandSelect(prev) {
+        const s = $("ap-brand-select");
+        if (!s) return;
+        if (!Array.from(s.options).some(function (o) { return o.value === ""; })) {
+            const o = document.createElement("option");
+            o.value = "";
+            o.textContent = "None";
+            s.insertBefore(o, s.firstChild);
+        }
+        const hasPrev = prev !== null && prev !== undefined && Array.from(s.options).some(function (o) { return o.value === prev; });
+        if (hasPrev) s.value = prev;
+        else if (s.options.length > 1) s.selectedIndex = 1;   /* default: prothom brand */
+        s.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    const __origRenderBrandsUI23 = window.renderBrandsUI;
+    window.renderBrandsUI = function () {
+        const s = $("ap-brand-select");
+        const prev = s ? s.value : null;
+        __origRenderBrandsUI23.apply(this, arguments);
+        try { fixBrandSelect(prev); } catch (e) {}
+    };
+
+    /* Brand na thakle brand name hide */
+    function productNoBrand(p) { return p && !String(p.brand || "").trim(); }
+
+    function hideEmptyBrandsOnCards() {
+        document.querySelectorAll("#product-grid .product-card").forEach(function (card) {
+            const m = String(card.getAttribute("onclick") || "").match(/openProductDetails\((\d+)\)/);
+            if (!m) return;
+            const p = (Array.isArray(allProducts) ? allProducts : []).find(function (x) { return String(x.id) === m[1]; });
+            const b = card.querySelector(".prod-brand");
+            if (b) b.style.display = productNoBrand(p) ? "none" : "";
+        });
+    }
+
+    const __origRenderProducts23 = window.renderProducts;
+    window.renderProducts = function (list) {
+        __origRenderProducts23(list);
+        try { hideEmptyBrandsOnCards(); } catch (e) {}
+    };
+
+    const __origOpenProductDetails23 = window.openProductDetails;
+    window.openProductDetails = function (id) {
+        __origOpenProductDetails23(id);
+        try {
+            const p = allProducts.find(function (x) { return x.id === id; });
+            const d = $("det-brand");
+            if (d) d.style.display = productNoBrand(p) ? "none" : "";
+        } catch (e) {}
+    };
+
+    /* ================================================================
+       3) Extra photo: Gallery button fix
+       ================================================================ */
+    function renumber() {
+        const rows = document.querySelectorAll("#pg22-rows .pg22-row");
+        rows.forEach(function (r, i) {
+            const n = r.querySelector(".pg22-no");
+            if (n) n.textContent = String(i + 4);
+        });
+        const c = $("pg22-count");
+        if (c) c.textContent = String(rows.length);
+    }
+
+    function addRow(value) {
+        const rows = $("pg22-rows");
+        if (!rows) return;
+        const row = document.createElement("div");
+        row.className = "pg22-row";
+        row.innerHTML = `<span class="pg22-no"></span><input type="text" class="pg22-url" placeholder="ছবির লিংক (URL)"><img alt=""><button type="button" class="pg22-x" aria-label="Remove">✕</button>`;
+        const inp = row.querySelector("input");
+        const prev = row.querySelector("img");
+        const upd = function () {
+            const v = inp.value.trim();
+            if (v) { prev.src = v; prev.style.display = "block"; } else { prev.style.display = "none"; }
+        };
+        inp.addEventListener("input", upd);
+        row.querySelector(".pg22-x").addEventListener("click", function () { row.remove(); renumber(); });
+        if (value) { inp.value = value; upd(); }
+        rows.appendChild(row);
+        renumber();
+    }
+
+    function compressFile(file, maxDim, q) {
+        return new Promise(function (resolve, reject) {
+            const url = URL.createObjectURL(file);
+            const im = new Image();
+            im.onerror = function () { URL.revokeObjectURL(url); reject(new Error("load")); };
+            im.onload = function () {
+                try {
+                    let w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                        else { w = Math.round(w * maxDim / h); h = maxDim; }
+                    }
+                    const c = document.createElement("canvas");
+                    c.width = w; c.height = h;
+                    c.getContext("2d").drawImage(im, 0, 0, w, h);
+                    const out = c.toDataURL("image/jpeg", q);
+                    URL.revokeObjectURL(url);
+                    resolve(out);
+                } catch (e) { URL.revokeObjectURL(url); reject(e); }
+            };
+            im.src = url;
+        });
+    }
+
+    function fixGalleryBox() {
+        const box = $("pg22-extra");
+        if (!box || box.dataset.fx23) return;
+        const btns = box.querySelector(".pg22-btns");
+        if (!btns) return;
+        box.dataset.fx23 = "1";
+
+        btns.innerHTML = `
+            <button type="button" id="pg23-add">+ ছবির লিংক</button>
+            <button type="button" id="pg23-pick">🖼 Gallery থেকে অনেক ছবি</button>
+            <input type="file" id="pg23-file" accept="image/*" multiple style="position:absolute; left:-9999px; width:1px; height:1px; opacity:0;">
+        `;
+
+        const pick = $("pg23-pick");
+        const file = $("pg23-file");
+
+        $("pg23-add").addEventListener("click", function () { addRow(""); });
+        pick.addEventListener("click", function () { file.click(); });
+
+        file.addEventListener("change", async function () {
+            const files = Array.from(file.files || []);
+            if (!files.length) return;
+
+            const oldText = pick.innerHTML;
+            pick.disabled = true;
+            pick.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> প্রসেস হচ্ছে...`;
+
+            let ok = 0, fail = 0;
+            for (const f of files) {
+                try {
+                    addRow(await compressFile(f, 800, 0.75));
+                    ok++;
+                } catch (e) { fail++; }
+            }
+
+            file.value = "";
+            pick.disabled = false;
+            pick.innerHTML = oldText;
+
+            if (fail) {
+                showSuccessModal("কিছু ছবি যোগ হয়নি!", `${ok}টি ছবি যোগ হয়েছে, ${fail}টি হয়নি। (HEIC/অন্য ফরম্যাটের ছবি হলে JPG/PNG দিন)`, null, true);
+            }
+        });
+    }
+
+    /* ================================================================
+       Init
+       ================================================================ */
+    function initAll() {
+        try { fixBrandSelect($("ap-brand-select") ? $("ap-brand-select").value : null); } catch (e) {}
+        try { enhanceSelect("ap-brand-select", "ব্র্যান্ড বাছাই করুন"); } catch (e) {}
+        try { enhanceSelect("ap-cat", "ক্যাটাগরি বাছাই করুন"); } catch (e) {}
+        try { fixGalleryBox(); } catch (e) {}
+        try { hideEmptyBrandsOnCards(); } catch (e) {}
+    }
+
+    const __origRenderAdminDashboardData23 = window.renderAdminDashboardData;
+    window.renderAdminDashboardData = function () {
+        __origRenderAdminDashboardData23();
+        try { initAll(); } catch (e) {}
+    };
+
+    window.addEventListener("load", function () {
+        setTimeout(initAll, 1000);
+    });
+})();
+/* =====================================================================
+   admin-fixes-24.js
+   Extra photo: Gallery button bad, Image 3 - Image 7 (same style card)
+   ===================================================================== */
+(function () {
+    function $(id) { return document.getElementById(id); }
+
+    const st = document.createElement("style");
+    st.id = "s24-styles";
+    st.textContent = `
+        #pg22-extra { background: transparent !important; border: none !important; padding: 0 !important; margin: 10px 0 !important; }
+        #pg22-extra .pg22-title, #pg22-extra .pg22-sub, #pg22-extra .pg22-btns { display: none !important; }
+        #pg22-rows { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .am24-card { background: #fff; border: 1px solid #fce7f3; border-radius: 18px; padding: 12px 8px 10px; text-align: center; min-width: 0; box-sizing: border-box; }
+        .am24-card > i { color: #e11d48; font-size: 1rem; }
+        .am24-card > b { display: block; color: #be123c; font-size: .86rem; margin: 6px 0 8px; }
+        .am24-card input { width: 100%; box-sizing: border-box; padding: 8px 8px; border: 1px solid #e2e8f0; border-radius: 10px; font-size: .78rem; font-family: inherit; background: #fff; }
+        .am24-card > span { display: block; color: #94a3b8; font-size: .78rem; margin-top: 8px; }
+        .am24-card img { display: none; width: 100%; height: 56px; object-fit: cover; border-radius: 8px; margin-top: 8px; border: 1px solid #fbcfe8; }
+    `;
+    document.head.appendChild(st);
+
+    let building = false;
+
+    function buildCards() {
+        const rows = $("pg22-rows");
+        if (!rows || building) return;
+        building = true;
+        rows.innerHTML = "";
+        for (let n = 3; n <= 7; n++) {
+            const card = document.createElement("div");
+            card.className = "am24-card";
+            card.innerHTML = `<i class="fa-regular fa-image"></i><b>Image ${n}</b><input type="text" class="pg22-url" placeholder="URL ${n}" autocomplete="off"><img alt=""><span>Optional</span>`;
+            const inp = card.querySelector("input");
+            const prev = card.querySelector("img");
+            inp.addEventListener("input", function () {
+                const v = inp.value.trim();
+                if (v) { prev.src = v; prev.style.display = "block"; }
+                else { prev.style.display = "none"; }
+            });
+            rows.appendChild(card);
+        }
+        building = false;
+    }
+
+    function setup() {
+        const box = $("pg22-extra");
+        const rows = $("pg22-rows");
+        if (!box || !rows) return;
+        box.dataset.fx23 = "1";          /* purano gallery button logic bondho */
+        if (!rows.dataset.am24) {
+            rows.dataset.am24 = "1";
+            buildCards();
+            /* publish er por rows khali hole abar card boshabe */
+            new MutationObserver(function () {
+                if (!building && rows.children.length === 0) buildCards();
+            }).observe(rows, { childList: true });
+        }
+    }
+
+    const __orig24 = window.renderAdminDashboardData;
+    window.renderAdminDashboardData = function () {
+        __orig24();
+        try { setup(); } catch (e) {}
+    };
+
+    window.addEventListener("load", function () {
+        setTimeout(setup, 1200);
+        setTimeout(setup, 2500);
+    });
+})();
