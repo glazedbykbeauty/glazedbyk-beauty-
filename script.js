@@ -13728,3 +13728,625 @@ window.addEventListener("load", function () {
         setTimeout(setBrandIcon, 100);
     });
 })();
+/* =====================================================================
+   admin-fixes-22.js
+   1) Publish hang + notification fix (loading + success/error popup)
+   2) Product e joto khushi extra picture
+   3) Product details: swipe slider + "2 / 5" counter + thumbnail + fullscreen viewer
+   4) Phone back button: site theke ber na hoye age-r page e jabe
+   5) "XX টি পণ্য" er jaygay Sort icon (Latest / Price low-high / high-low)
+   ===================================================================== */
+(function () {
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return escapeHtmlAttr(s); }
+
+    /* ---------------- Styles ---------------- */
+    const st = document.createElement("style");
+    st.id = "s22-styles";
+    st.textContent = `
+        /* loading */
+        #pg22-loading { position: fixed; inset: 0; z-index: 100002; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; color: #fff; font-weight: 800; font-size: .95rem; }
+        #pg22-loading.show { display: flex; }
+        .pg22-spin { width: 46px; height: 46px; border-radius: 50%; border: 5px solid rgba(255,255,255,.3); border-top-color: #ff7ab8; animation: pg22spin .8s linear infinite; }
+        @keyframes pg22spin { to { transform: rotate(360deg); } }
+
+        /* admin extra images */
+        #pg22-extra { margin: 12px 0; padding: 12px; background: #fff7fb; border: 1px dashed #f472b6; border-radius: 14px; box-sizing: border-box; }
+        .pg22-title { font-size: .84rem; font-weight: 800; color: #9d174d; margin-bottom: 4px; }
+        .pg22-sub { font-size: .72rem; color: #64748b; margin-bottom: 10px; line-height: 1.5; }
+        .pg22-row { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+        .pg22-row .pg22-no { width: 22px; height: 22px; border-radius: 50%; background: #fce7f3; color: #be185d; font-size: .68rem; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .pg22-row input[type=text] { flex: 1; min-width: 0; padding: 9px 10px; border: 1px solid #f9a8d4; border-radius: 10px; font-size: .8rem; background: #fff; font-family: inherit; }
+        .pg22-row img { width: 38px; height: 38px; object-fit: cover; border-radius: 8px; border: 1px solid #fbcfe8; display: none; flex-shrink: 0; }
+        .pg22-x { width: 30px; height: 30px; border: none; border-radius: 50%; background: #fee2e2; color: #b91c1c; font-weight: 800; cursor: pointer; flex-shrink: 0; }
+        .pg22-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+        .pg22-btns button, .pg22-btns label { border: none; cursor: pointer; background: linear-gradient(90deg,#d81b7a,#ee4a92); color: #fff; font-weight: 800; font-size: .76rem; padding: 9px 14px; border-radius: 999px; font-family: inherit; }
+        .pg22-btns label { background: #0f172a; }
+
+        /* gallery */
+        #pg22-counter { position: absolute; top: 10px; right: 10px; z-index: 5; background: rgba(15,23,42,.68); color: #fff; font-size: .76rem; font-weight: 800; padding: 4px 12px; border-radius: 999px; pointer-events: none; font-variant-numeric: tabular-nums; }
+        .pg22-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 5; width: 34px; height: 34px; border-radius: 50%; border: 1px solid #fbcfe8; background: rgba(255,255,255,.88); color: #be185d; font-size: .85rem; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+        .pg22-prev { left: 8px; } .pg22-next { right: 8px; }
+        #det-thumb-strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        #det-thumb-strip::-webkit-scrollbar { display: none; }
+        #det-thumb-strip .thumb-item { flex: 0 0 auto; }
+        #det-thumb-strip .thumb-item.active { outline: 2px solid #d81b7a; outline-offset: 1px; }
+
+        /* lightbox */
+        #pg-lightbox { position: fixed; inset: 0; z-index: 100050; background: #000; display: none; flex-direction: column; }
+        #pg-lightbox.open { display: flex; }
+        .lb22-top { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; color: #fff; font-weight: 800; }
+        .lb22-close { width: 38px; height: 38px; border-radius: 50%; border: none; background: rgba(255,255,255,.18); color: #fff; font-size: 1.1rem; cursor: pointer; }
+        .lb22-stage { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; touch-action: pan-y; }
+        .lb22-stage img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+        .lb22-thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 14px; scrollbar-width: none; justify-content: flex-start; }
+        .lb22-thumbs::-webkit-scrollbar { display: none; }
+        .lb22-thumbs img { width: 54px; height: 54px; flex: 0 0 auto; object-fit: cover; border-radius: 10px; opacity: .5; border: 2px solid transparent; }
+        .lb22-thumbs img.on { opacity: 1; border-color: #ff7ab8; }
+
+        /* sort */
+        #sort-btn22 { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #f9a8d4; background: #fff0f7; color: #be185d; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; flex-shrink: 0; }
+        #sort-btn22 .sdot { position: absolute; top: 5px; right: 5px; width: 9px; height: 9px; border-radius: 50%; background: #d81b7a; border: 2px solid #fff; display: none; }
+        #sort-btn22.on .sdot { display: block; }
+        #sort-ov22 { position: fixed; inset: 0; z-index: 100040; background: rgba(0,0,0,.5); display: none; align-items: flex-end; justify-content: center; }
+        #sort-ov22.open { display: flex; }
+        .sort22-sheet { width: 100%; max-width: 520px; background: #ededf3; border-radius: 26px 26px 0 0; padding: 6px 0 14px; animation: sort22up .22s ease-out; }
+        @keyframes sort22up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+        .sort22-grab { width: 42px; height: 4px; border-radius: 4px; background: #c4c4cf; margin: 8px auto 6px; }
+        .sort22-row { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; border-bottom: 1px solid #dcdce5; font-size: 1.05rem; color: #1f2937; cursor: pointer; }
+        .sort22-row:last-child { border-bottom: none; }
+        .sort22-radio { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #555; box-sizing: border-box; display: flex; align-items: center; justify-content: center; }
+        .sort22-row.on .sort22-radio { border-color: #4a63a8; }
+        .sort22-row.on .sort22-radio::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: #4a63a8; }
+    `;
+    document.head.appendChild(st);
+
+    /* =================================================================
+       1) PUBLISH FIX + unlimited pictures
+       ================================================================= */
+    function readCompressed(file, maxDim, q) {
+        return new Promise(function (res, rej) {
+            const r = new FileReader();
+            r.onerror = rej;
+            r.onload = function (e) {
+                const im = new Image();
+                im.onerror = rej;
+                im.onload = function () {
+                    let w = im.width, h = im.height;
+                    if (w > maxDim || h > maxDim) {
+                        if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+                        else { w = Math.round(w * maxDim / h); h = maxDim; }
+                    }
+                    const c = document.createElement("canvas");
+                    c.width = w; c.height = h;
+                    c.getContext("2d").drawImage(im, 0, 0, w, h);
+                    res(c.toDataURL("image/jpeg", q));
+                };
+                im.src = e.target.result;
+            };
+            r.readAsDataURL(file);
+        });
+    }
+
+    function renumberRows() {
+        document.querySelectorAll("#pg22-rows .pg22-row").forEach(function (r, i) {
+            const n = r.querySelector(".pg22-no");
+            if (n) n.textContent = String(i + 4);
+        });
+        const c = $("pg22-count");
+        if (c) c.textContent = String(document.querySelectorAll("#pg22-rows .pg22-row").length);
+    }
+
+    function addExtraRow(value) {
+        const rows = $("pg22-rows");
+        if (!rows) return;
+        const row = document.createElement("div");
+        row.className = "pg22-row";
+        row.innerHTML = `<span class="pg22-no"></span><input type="text" class="pg22-url" placeholder="ছবির লিংক (URL)"><img alt=""><button type="button" class="pg22-x" aria-label="Remove">✕</button>`;
+        const inp = row.querySelector("input");
+        const prev = row.querySelector("img");
+        const upd = function () {
+            const v = inp.value.trim();
+            if (v) { prev.src = v; prev.style.display = "block"; } else { prev.style.display = "none"; }
+        };
+        inp.addEventListener("input", upd);
+        row.querySelector(".pg22-x").addEventListener("click", function () { row.remove(); renumberRows(); });
+        if (value) { inp.value = value; upd(); }
+        rows.appendChild(row);
+        renumberRows();
+    }
+
+    function ensureExtraImgBox() {
+        if ($("pg22-extra")) return;
+        const d = $("ap-desc");
+        if (!d) return;
+        const holder = d.closest(".form-group, .input-group, .prod-field") || d.parentElement;
+        if (!holder || !holder.parentNode) return;
+        const box = document.createElement("div");
+        box.id = "pg22-extra";
+        box.innerHTML = `
+            <div class="pg22-title"><i class="fa-solid fa-images"></i> আরও ছবি যোগ করুন (যতগুলো খুশি) — এখন: <span id="pg22-count">0</span> টি</div>
+            <div class="pg22-sub">উপরের ৩টি ছাড়াও যত ইচ্ছা ছবি দিতে পারবেন। কাস্টমার ছবিতে swipe করে সব ছবি দেখবে।</div>
+            <div id="pg22-rows"></div>
+            <div class="pg22-btns">
+                <button type="button" id="pg22-add">+ ছবির লিংক</button>
+                <label for="pg22-multi">🖼 Gallery থেকে অনেক ছবি</label>
+                <input type="file" id="pg22-multi" accept="image/*" multiple style="display:none;">
+            </div>`;
+        holder.parentNode.insertBefore(box, holder);
+        $("pg22-add").addEventListener("click", function () { addExtraRow(""); });
+        $("pg22-multi").addEventListener("change", async function (e) {
+            const files = Array.from(e.target.files || []);
+            e.target.value = "";
+            if (!files.length) return;
+            showLoading("ছবি প্রসেস হচ্ছে...");
+            try {
+                for (const f of files) {
+                    if (!f.type.startsWith("image/")) continue;
+                    try { addExtraRow(await readCompressed(f, 800, 0.78)); } catch (er) {}
+                }
+            } finally { hideLoading(); }
+        });
+    }
+
+    function showLoading(msg) {
+        let el = $("pg22-loading");
+        if (!el) {
+            el = document.createElement("div");
+            el.id = "pg22-loading";
+            document.body.appendChild(el);
+        }
+        el.innerHTML = `<div class="pg22-spin"></div><div>${esc(msg || "অপেক্ষা করুন...")}</div>`;
+        el.classList.add("show");
+    }
+    function hideLoading() { const el = $("pg22-loading"); if (el) el.classList.remove("show"); }
+
+    function safeModal(t, m, cb, isErr) {
+        try { showSuccessModal(t, m, cb || null, Boolean(isErr)); }
+        catch (e) { try { alert(t + "\n" + m); } catch (x) {} }
+    }
+
+    let publishing = false;
+    window.addNewProductByAdmin = function () {
+        if (publishing) return;
+        const g = function (id) { const e = $(id); return e ? String(e.value || "").trim() : ""; };
+        const name = g("ap-name");
+        const price = Number(g("ap-price"));
+        const img = g("ap-img");
+        if (!name || !price || !img) {
+            safeModal("ত্রুটি!", "প্রোডাক্টের নাম, দাম এবং প্রথম ছবি আবশ্যক!", null, true);
+            return;
+        }
+
+        publishing = true;
+        const btn = document.querySelector('[onclick*="addNewProductByAdmin"]');
+        const btnHtml = btn ? btn.innerHTML : "";
+        if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> প্রকাশ হচ্ছে...`; }
+        showLoading("প্রোডাক্ট পাবলিশ হচ্ছে...");
+
+        setTimeout(function () {
+            let added = false;
+            try {
+                const extras = Array.from(document.querySelectorAll("#pg22-rows .pg22-url")).map(function (i) { return i.value.trim(); }).filter(Boolean);
+                const base = [g("ap-img"), g("ap-img2"), g("ap-img3")];
+                const images = base.concat(extras).filter(Boolean);
+                const chk = $("ap-is-new") || $("ap-isnew");
+                const flatEl = $("ap-discount-flat") || $("ap-flat-tk");
+                const pctEl = $("ap-discount-pct");
+
+                const newProd = {
+                    id: Date.now(),
+                    name: name,
+                    titleStyle: normalizeTitleStyleKey(g("ap-title-style") || "normal"),
+                    brand: g("ap-brand-select"),
+                    category: g("ap-cat"),
+                    price: price,
+                    discountPercent: pctEl ? getDiscountPercent({ discountPercent: pctEl.value }) : 0,
+                    flatDiscountTk: flatEl ? getFlatDiscountTk({ flatDiscountTk: flatEl.value }) : 0,
+                    cost: Number(g("ap-cost")) || 0,
+                    stock: g("ap-stock") || "Available",
+                    isNew: Boolean(chk && chk.checked),
+                    img: images[0],
+                    img2: images[1] || "",
+                    img3: images[2] || "",
+                    images: images,
+                    description: g("ap-desc")
+                };
+
+                allProducts.unshift(newProd);
+                added = true;
+                if (!safeLocalStorageSet("sw_products", allProducts)) {
+                    allProducts.shift();
+                    added = false;
+                    throw new Error("STORAGE_FULL");
+                }
+                brands = normalizeBrandsArray(brands, allProducts);
+                safeLocalStorageSet("sw_brands", brands);
+
+                /* form reset */
+                ["ap-name", "ap-price", "ap-discount-pct", "ap-discount-flat", "ap-flat-tk", "ap-cost", "ap-img", "ap-img2", "ap-img3", "ap-desc"].forEach(function (id) { const e = $(id); if (e) e.value = ""; });
+                const ts = $("ap-title-style"); if (ts) ts.value = "normal";
+                if (chk) chk.checked = false;
+                ["ap-img-preview", "ap-img2-preview", "ap-img3-preview", "prev-ap-img1", "prev-ap-img2", "prev-ap-img3"].forEach(function (id) { const e = $(id); if (e) { e.src = ""; e.style.display = "none"; } });
+                ["ap-img-file", "ap-img2-file", "ap-img3-file"].forEach(function (id) { const e = $(id); if (e) e.value = ""; });
+                const rows = $("pg22-rows"); if (rows) rows.innerHTML = "";
+                renumberRows();
+                const stock = $("ap-stock"); if (stock) stock.value = "Available";
+                document.querySelectorAll(".p-status-pill").forEach(function (b, i) { b.classList.toggle("active", i === 0); });
+
+                currentCategory = "সব";
+                currentBrand = "সব ব্র্যান্ড";
+                refreshAllStoreViewsAfterSync();
+
+                hideLoading();
+                safeModal("অভিনন্দন!", `প্রোডাক্ট সফলভাবে পাবলিশ হয়েছে! (মোট ${images.length}টি ছবি)`);
+            } catch (err) {
+                hideLoading();
+                const full = err && err.message === "STORAGE_FULL";
+                safeModal("পাবলিশ হয়নি!", full
+                    ? "ছবির সাইজ বেশি হয়ে মেমোরি ভরে গেছে। Gallery থেকে ছবি না দিয়ে ছবির লিংক (URL) ব্যবহার করুন, অথবা ছবির সংখ্যা কমান।"
+                    : "কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন। (" + ((err && err.message) || "error") + ")", null, true);
+            } finally {
+                publishing = false;
+                if (btn) { btn.disabled = false; btn.innerHTML = btnHtml; }
+            }
+        }, 80);
+    };
+
+    /* =================================================================
+       2) PRODUCT DETAILS: swipe slider + counter + thumbs + fullscreen
+       ================================================================= */
+    const G = { imgs: [], i: 0, bound: false, lastTouch: 0 };
+
+    function imagesOf(p) {
+        let a = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+        if (!a.length) a = [p.img, p.img2, p.img3].filter(Boolean);
+        return a;
+    }
+
+    function updateThumbs() {
+        const strip = $("det-thumb-strip");
+        if (!strip) return;
+        strip.querySelectorAll(".thumb-item").forEach(function (t, i) {
+            t.classList.toggle("active", i === G.i);
+            if (i === G.i) {
+                const left = t.offsetLeft - (strip.clientWidth - t.clientWidth) / 2;
+                try { strip.scrollTo({ left: left, behavior: "smooth" }); } catch (e) { strip.scrollLeft = left; }
+            }
+        });
+    }
+
+    function goTo(i, dir) {
+        const n = G.imgs.length;
+        if (!n) return;
+        G.i = ((i % n) + n) % n;
+        const main = $("det-main-img");
+        if (main) {
+            main.style.transition = "none";
+            main.style.transform = dir ? `translateX(${dir * 45}px)` : "";
+            main.style.opacity = dir ? "0.2" : "1";
+            main.src = G.imgs[G.i];
+            void main.offsetWidth;
+            main.style.transition = "transform .25s ease, opacity .25s ease";
+            main.style.transform = "";
+            main.style.opacity = "1";
+        }
+        const c = $("pg22-counter");
+        if (c) c.textContent = `${G.i + 1} / ${n}`;
+        updateThumbs();
+    }
+
+    function setupGallery(prod) {
+        const main = $("det-main-img");
+        const strip = $("det-thumb-strip");
+        if (!main || !strip || !prod) return;
+        G.imgs = imagesOf(prod);
+        G.i = 0;
+        const wrap = main.parentElement;
+        wrap.style.position = "relative";
+        wrap.style.overflow = "hidden";
+        wrap.style.touchAction = "pan-y";
+        main.draggable = false;
+        main.style.transform = "";
+        main.style.opacity = "1";
+
+        strip.innerHTML = "";
+        G.imgs.forEach(function (u, i) {
+            const d = document.createElement("div");
+            d.className = "thumb-item" + (i === 0 ? " active" : "");
+            d.innerHTML = `<img src="${esc(u)}" alt="Thumb" draggable="false">`;
+            d.addEventListener("click", function () { goTo(i, i > G.i ? 1 : -1); });
+            strip.appendChild(d);
+        });
+        strip.style.display = G.imgs.length > 1 ? "flex" : "none";
+
+        let counter = $("pg22-counter");
+        if (!counter) {
+            counter = document.createElement("div");
+            counter.id = "pg22-counter";
+            wrap.appendChild(counter);
+        }
+        counter.textContent = `1 / ${G.imgs.length}`;
+        counter.style.display = G.imgs.length > 1 ? "block" : "none";
+
+        if (!$("pg22-prev")) {
+            const p = document.createElement("button");
+            p.id = "pg22-prev"; p.type = "button"; p.className = "pg22-nav pg22-prev"; p.innerHTML = "❮";
+            const n = document.createElement("button");
+            n.id = "pg22-next"; n.type = "button"; n.className = "pg22-nav pg22-next"; n.innerHTML = "❯";
+            p.addEventListener("click", function (e) { e.stopPropagation(); goTo(G.i - 1, -1); });
+            n.addEventListener("click", function (e) { e.stopPropagation(); goTo(G.i + 1, 1); });
+            wrap.appendChild(p); wrap.appendChild(n);
+        }
+        const show = G.imgs.length > 1 ? "flex" : "none";
+        $("pg22-prev").style.display = show;
+        $("pg22-next").style.display = show;
+
+        if (!G.bound) {
+            G.bound = true;
+            let sx = 0, sy = 0, dx = 0, drag = false, moved = false;
+            wrap.addEventListener("touchstart", function (e) {
+                if (e.target.closest(".pg22-nav")) return;
+                const t = e.touches[0];
+                sx = t.clientX; sy = t.clientY; dx = 0; drag = true; moved = false;
+                $("det-main-img").style.transition = "none";
+            }, { passive: true });
+            wrap.addEventListener("touchmove", function (e) {
+                if (!drag) return;
+                const t = e.touches[0];
+                dx = t.clientX - sx;
+                const dy = t.clientY - sy;
+                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 6) {
+                    moved = true;
+                    if (G.imgs.length > 1) $("det-main-img").style.transform = `translateX(${dx}px)`;
+                }
+            }, { passive: true });
+            wrap.addEventListener("touchend", function () {
+                if (!drag) return;
+                drag = false;
+                G.lastTouch = Date.now();
+                const m = $("det-main-img");
+                m.style.transition = "transform .2s ease";
+                if (moved && Math.abs(dx) > 50 && G.imgs.length > 1) {
+                    goTo(G.i + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+                } else {
+                    m.style.transform = "";
+                    if (!moved) openLightbox(G.i);
+                }
+            });
+            wrap.addEventListener("click", function (e) {
+                if (e.target.closest(".pg22-nav")) return;
+                if (Date.now() - G.lastTouch < 600) return;
+                openLightbox(G.i);
+            });
+        }
+    }
+
+    const __origOpenProductDetails22 = window.openProductDetails;
+    window.openProductDetails = function (id) {
+        __origOpenProductDetails22(id);
+        try {
+            const prod = allProducts.find(function (p) { return p.id === id; });
+            setupGallery(prod);
+        } catch (e) {}
+    };
+
+    /* ---- Fullscreen viewer ---- */
+    function lbShow(i, dir) {
+        const n = G.imgs.length;
+        if (!n) return;
+        G.i = ((i % n) + n) % n;
+        const img = $("lb22-img");
+        img.style.transition = "none";
+        img.style.transform = dir ? `translateX(${dir * 50}px)` : "";
+        img.style.opacity = dir ? "0.2" : "1";
+        img.src = G.imgs[G.i];
+        void img.offsetWidth;
+        img.style.transition = "transform .25s ease, opacity .25s ease";
+        img.style.transform = "";
+        img.style.opacity = "1";
+        $("lb22-count").textContent = `${G.i + 1} / ${n}`;
+        const th = $("lb22-thumbs");
+        th.querySelectorAll("img").forEach(function (t, k) {
+            t.classList.toggle("on", k === G.i);
+            if (k === G.i) {
+                const left = t.offsetLeft - (th.clientWidth - t.clientWidth) / 2;
+                try { th.scrollTo({ left: left, behavior: "smooth" }); } catch (e) { th.scrollLeft = left; }
+            }
+        });
+    }
+
+    function ensureLightbox() {
+        if ($("pg-lightbox")) return;
+        const ov = document.createElement("div");
+        ov.id = "pg-lightbox";
+        ov.innerHTML = `
+            <div class="lb22-top"><span id="lb22-count">1 / 1</span><button type="button" class="lb22-close" id="lb22-close">✕</button></div>
+            <div class="lb22-stage" id="lb22-stage">
+                <button type="button" class="pg22-nav pg22-prev" id="lb22-prev">❮</button>
+                <img id="lb22-img" alt="" draggable="false">
+                <button type="button" class="pg22-nav pg22-next" id="lb22-next">❯</button>
+            </div>
+            <div class="lb22-thumbs" id="lb22-thumbs"></div>`;
+        document.body.appendChild(ov);
+        $("lb22-close").addEventListener("click", closeLightbox);
+        $("lb22-prev").addEventListener("click", function () { lbShow(G.i - 1, -1); });
+        $("lb22-next").addEventListener("click", function () { lbShow(G.i + 1, 1); });
+        const stage = $("lb22-stage");
+        let sx = 0, dx = 0, drag = false;
+        stage.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; dx = 0; drag = true; $("lb22-img").style.transition = "none"; }, { passive: true });
+        stage.addEventListener("touchmove", function (e) { if (!drag) return; dx = e.touches[0].clientX - sx; $("lb22-img").style.transform = `translateX(${dx}px)`; }, { passive: true });
+        stage.addEventListener("touchend", function () {
+            if (!drag) return; drag = false;
+            const im = $("lb22-img");
+            im.style.transition = "transform .2s ease";
+            if (Math.abs(dx) > 50 && G.imgs.length > 1) lbShow(G.i + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+            else im.style.transform = "";
+        });
+    }
+
+    function openLightbox(i) {
+        if (!G.imgs.length) return;
+        ensureLightbox();
+        const th = $("lb22-thumbs");
+        th.innerHTML = G.imgs.map(function (u, k) { return `<img src="${esc(u)}" data-k="${k}" alt="">`; }).join("");
+        th.querySelectorAll("img").forEach(function (t) {
+            t.addEventListener("click", function () { const k = Number(t.getAttribute("data-k")); lbShow(k, k > G.i ? 1 : -1); });
+        });
+        const multi = G.imgs.length > 1;
+        $("lb22-prev").style.display = multi ? "flex" : "none";
+        $("lb22-next").style.display = multi ? "flex" : "none";
+        th.style.display = multi ? "flex" : "none";
+        $("pg-lightbox").classList.add("open");
+        lbShow(i, 0);
+    }
+
+    function closeLightbox() {
+        const ov = $("pg-lightbox");
+        if (ov) ov.classList.remove("open");
+        goTo(G.i, 0);
+    }
+
+    /* =================================================================
+       3) PHONE BACK BUTTON
+       ================================================================= */
+    let curView = "shop-view";
+    let noPush = false;
+
+    const __origSVV22 = window.setViewVisibility;
+    window.setViewVisibility = function (id) {
+        __origSVV22(id);
+        if (!noPush && id !== curView) {
+            try { history.pushState({ sw: 1, v: id }, ""); } catch (e) {}
+        }
+        curView = id;
+    };
+
+    function closeTopOverlay() {
+        const m = $("custom-success-modal");
+        if (m && m.classList.contains("active")) { closeSuccessModal(); return true; }
+        const lb = $("pg-lightbox");
+        if (lb && lb.classList.contains("open")) { closeLightbox(); return true; }
+        const so = $("sort-ov22");
+        if (so && so.classList.contains("open")) { so.classList.remove("open"); return true; }
+        const od = $("user-order-details-modal");
+        if (od && od.style.display === "flex") { closeUserOrderDetailsModal(); return true; }
+        const np = $("nbp-panel");
+        if (np && np.classList.contains("open")) { closeNotifPanel(); return true; }
+        const cs = $("cart-sidebar");
+        if (cs && cs.classList.contains("active")) { cs.classList.remove("active"); return true; }
+        const dr = $("mobile-menu-drawer");
+        if (dr && dr.classList.contains("active")) { closeDrawerIfOpen(); return true; }
+        const ad = $("inline-admin-dashboard");
+        if (ad && ad.style.display === "flex") { closeInlineAdmin(); return true; }
+        return false;
+    }
+
+    function showViewNoPush(target) {
+        noPush = true;
+        try {
+            if (target === "shop-view") showShopView();
+            else if (target === "account-view") showAccountView();
+            else if (target === "brand-view") showBrandGridView();
+            else if (target === "categories-view") showAllCategoriesView();
+            else window.setViewVisibility(target);
+        } catch (e) {
+            try { window.setViewVisibility(target); } catch (x) {}
+        } finally { noPush = false; }
+        curView = target;
+    }
+
+    window.addEventListener("popstate", function (e) {
+        const s = e.state;
+        if (!s || !s.sw) return;
+        if (closeTopOverlay()) {
+            try { history.pushState({ sw: 1, v: curView }, ""); } catch (x) {}
+            return;
+        }
+        if (s.base) { history.back(); return; }
+        const t = s.v || "shop-view";
+        if (t !== curView) showViewNoPush(t);
+    });
+
+    window.addEventListener("load", function () {
+        try {
+            history.replaceState({ sw: 1, base: 1 }, "");
+            history.pushState({ sw: 1, v: "shop-view" }, "");
+        } catch (e) {}
+    });
+
+    /* =================================================================
+       4) SORT (icon + bottom sheet)
+       ================================================================= */
+    window.__sort22 = "latest";
+
+    function sortList(list) {
+        const a = Array.isArray(list) ? list.slice() : [];
+        if (window.__sort22 === "low") a.sort(function (x, y) { return getEffectiveUnitPrice(x) - getEffectiveUnitPrice(y); });
+        else if (window.__sort22 === "high") a.sort(function (x, y) { return getEffectiveUnitPrice(y) - getEffectiveUnitPrice(x); });
+        return a;
+    }
+
+    const __origRenderProducts22 = window.renderProducts;
+    window.renderProducts = function (list) {
+        __origRenderProducts22(sortList(list));
+        try { ensureSortBtn(); } catch (e) {}
+    };
+
+    function ensureSortBtn() {
+        const badge = $("total-prod-badge");
+        if (!badge) return;
+        badge.style.display = "none";
+        let btn = $("sort-btn22");
+        if (!btn) {
+            btn = document.createElement("button");
+            btn.id = "sort-btn22";
+            btn.type = "button";
+            btn.setAttribute("aria-label", "Sort");
+            btn.innerHTML = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V5M4 9l4-4 4 4"/><path d="M16 4v15M12 15l4 4 4-4"/></svg><span class="sdot"></span>`;
+            btn.addEventListener("click", openSort);
+            badge.parentNode.insertBefore(btn, badge);
+        }
+        btn.classList.toggle("on", window.__sort22 !== "latest");
+    }
+
+    function openSort() {
+        let ov = $("sort-ov22");
+        if (!ov) {
+            ov = document.createElement("div");
+            ov.id = "sort-ov22";
+            ov.addEventListener("click", function (e) { if (e.target === ov) ov.classList.remove("open"); });
+            document.body.appendChild(ov);
+        }
+        const opts = [["latest", "Sort by latest"], ["low", "Sort by price: low to high"], ["high", "Sort by price: high to low"]];
+        ov.innerHTML = `<div class="sort22-sheet"><div class="sort22-grab"></div>${opts.map(function (o) {
+            return `<div class="sort22-row ${window.__sort22 === o[0] ? "on" : ""}" data-m="${o[0]}"><span>${o[1]}</span><span class="sort22-radio"></span></div>`;
+        }).join("")}</div>`;
+        ov.querySelectorAll(".sort22-row").forEach(function (r) {
+            r.addEventListener("click", function () {
+                window.__sort22 = r.getAttribute("data-m");
+                ov.classList.remove("open");
+                filterProducts();
+                ensureSortBtn();
+            });
+        });
+        ov.classList.add("open");
+    }
+
+    /* =================================================================
+       5) Init / hooks
+       ================================================================= */
+    const __origRenderAdminDashboardData22 = window.renderAdminDashboardData;
+    window.renderAdminDashboardData = function () {
+        __origRenderAdminDashboardData22();
+        try { ensureExtraImgBox(); } catch (e) {}
+    };
+
+    window.addEventListener("load", function () {
+        setTimeout(function () {
+            try { ensureExtraImgBox(); } catch (e) {}
+            try { ensureSortBtn(); } catch (e) {}
+            try { filterProducts(); } catch (e) {}
+        }, 700);
+    });
+})();
