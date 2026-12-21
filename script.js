@@ -14779,3 +14779,309 @@ window.addEventListener("load", function () {
         try { galFix7(); } catch (e) {}
     };
 })();
+/* =====================================================================
+   admin-fixes-25.js  -  "Delete All" button (Products / Categories / Brands / Banners)
+   script.js er ekdom shesh e, admin-fixes-21.js code er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+
+   Ja ja hobe:
+   1) Admin > Products, Categories, Brands ar Banners e list er upore
+      ekta "Delete All" bar (koyta ache sheta o dekhabe)
+   2) Button e chaple confirm box ashbe, "হ্যাঁ" dile ekbare shob muche jabe
+   3) Firebase e live save hobe, shob user er phone theke-o sathe sathe muche jabe
+      (offline thaka user online ashle tokhon muche jabe)
+   4) Categories e "সব" ar Brands e "সব ব্র্যান্ড" thakbe (eta site er filter er jonno dorkar)
+   5) Product muchle user der cart / wishlist theke-o oi product sore jabe
+   6) Banner shob muchle homepage er banner slider lukiye jabe
+   7) Reload dilew purano default product / banner ar ferot ashbe na
+   ===================================================================== */
+
+(function injectDeleteAllStyles22() {
+    if (document.getElementById("da22-styles")) return;
+    const st = document.createElement("style");
+    st.id = "da22-styles";
+    st.textContent = `
+        .da22-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px; background: #fff5f5; border: 1px dashed #fca5a5; border-radius: 14px; box-sizing: border-box; }
+        .da22-txt { min-width: 0; }
+        .da22-txt b { display: block; font-size: 0.84rem; color: #991b1b; }
+        .da22-txt small { display: block; font-size: 0.72rem; color: #b45309; margin-top: 2px; }
+        .da22-btn { border: none; cursor: pointer; background: linear-gradient(90deg, #dc2626, #ef4444); color: #fff; font-weight: 800; font-size: 0.78rem; padding: 9px 14px; border-radius: 999px; white-space: nowrap; font-family: inherit; box-shadow: 0 5px 12px rgba(220, 38, 38, 0.3); flex-shrink: 0; }
+        .da22-btn.off { background: #e2e8f0; color: #94a3b8; box-shadow: none; cursor: not-allowed; }
+    `;
+    document.head.appendChild(st);
+})();
+
+/* ---------------------------------------------------------------
+   0) "Khali" obostha mone rakha
+   Firebase khali list save kore na (null hoye jay), tai products ar banners
+   khali holey alada flag (store_sync/sw_empty) e likhe rakha hoy.
+   --------------------------------------------------------------- */
+const EMPTY_KEY_MAP22 = { sw_products: "products", sw_banners: "banners" };
+
+function emptyFlags22() {
+    const f = safeJsonParse("sw_empty_flags", {});
+    return f && typeof f === "object" && !Array.isArray(f) ? f : {};
+}
+
+function setEmptyFlagLocal22(name, on) {
+    const f = emptyFlags22();
+    if (on) f[name] = true; else delete f[name];
+    try { localStorage.setItem("sw_empty_flags", JSON.stringify(f)); } catch (e) {}
+    /* default product / banner jeno reload e ferot na ashe */
+    if (on) {
+        if (name === "products") defaultProducts.length = 0;
+        if (name === "banners") defaultBanners.length = 0;
+    }
+}
+
+/* page khular shathe shathe (onload er age) */
+(function initEmptyFlags22() {
+    const f = emptyFlags22();
+    if (f.products) defaultProducts.length = 0;
+    if (f.banners) defaultBanners.length = 0;
+})();
+
+/* Firebase push er upor wrapper: khali holey flag on, noile flag off */
+const __origPushStoreKey22 = pushStoreKeyToFirebase;
+pushStoreKeyToFirebase = function (key, value) {
+    __origPushStoreKey22(key, value);
+
+    const name = EMPTY_KEY_MAP22[key];
+    if (!name || isApplyingRemoteSync) return;
+
+    const isEmpty = Array.isArray(value) && value.length === 0;
+    setEmptyFlagLocal22(name, isEmpty);
+
+    if (!firebaseReady12() || !window.__adminSessionActive) return;
+    try {
+        const ref = firebaseDb.ref(`store_sync/sw_empty/${name}`);
+        if (isEmpty) ref.set(true).catch(function () {});
+        else ref.remove().catch(function () {});
+    } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   1) Onno user der phone e "khali" apply kora
+   --------------------------------------------------------------- */
+function purgeDeadCartAndWishlist22() {
+    const ids = new Set((Array.isArray(allProducts) ? allProducts : []).map(function (p) { return String(p.id); }));
+    cart = (Array.isArray(cart) ? cart : []).filter(function (i) { return ids.has(String(i.id)); });
+    wishlist = (Array.isArray(wishlist) ? wishlist : []).filter(function (id) { return ids.has(String(id)); });
+    try { safeLocalStorageSet("sw_wishlist", wishlist); } catch (e) {}
+    try { updateCartUI(); } catch (e) {}
+    try { refreshAccountCounters(); } catch (e) {}
+}
+
+function applyEmptyLocal22(name) {
+    const wasApplying = isApplyingRemoteSync;
+    isApplyingRemoteSync = true;
+    try {
+        if (name === "products") {
+            allProducts = [];
+            try { localStorage.setItem("sw_products", "[]"); } catch (e) {}
+            purgeDeadCartAndWishlist22();
+            refreshAllStoreViewsAfterSync();
+
+            const det = document.getElementById("product-details-view");
+            if (det && det.style.display !== "none" && typeof showShopView === "function") showShopView();
+        } else if (name === "banners") {
+            try { localStorage.setItem("sw_banners", "[]"); } catch (e) {}
+            currentBannerIndex = 0;
+            renderBanners();
+            try { updateBannerPosition(); } catch (e) {}
+            const dash = document.getElementById("inline-admin-dashboard");
+            if (dash && dash.style.display !== "none") renderAdminDashboardData();
+        }
+    } finally {
+        isApplyingRemoteSync = wasApplying;
+    }
+}
+
+function attachEmptyFlagListener22() {
+    if (!firebaseReady12()) { setTimeout(attachEmptyFlagListener22, 700); return; }
+    if (window.__emptyFlagListener22) return;
+    window.__emptyFlagListener22 = true;
+
+    firebaseDb.ref("store_sync/sw_empty").on("value", function (snap) {
+        const v = snap.val() || {};
+        ["products", "banners"].forEach(function (name) {
+            const on = Boolean(v[name]);
+            setEmptyFlagLocal22(name, on);
+            if (on) applyEmptyLocal22(name);
+        });
+    });
+}
+
+/* Banner na thakle homepage er slider lukiye dewa */
+const __origRenderBanners22 = renderBanners;
+renderBanners = function () {
+    __origRenderBanners22.apply(this, arguments);
+    try {
+        const n = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners)).length;
+        const track = document.getElementById("banner-slides-track");
+        const dots = document.getElementById("slider-dots");
+        const holder = track && track.parentElement;
+        if (holder && holder !== document.body && !holder.querySelector("#product-grid, #circle-category-bar, #search-input")) {
+            holder.style.display = n ? "" : "none";
+        }
+        if (dots) dots.style.display = n ? "" : "none";
+    } catch (e) {}
+};
+
+/* ---------------------------------------------------------------
+   2) Delete All functions
+   --------------------------------------------------------------- */
+function da22Done(title, what) {
+    const live = firebaseReady12();
+    showSuccessModal(
+        title,
+        live
+            ? `${what} সব ইউজারের সাইট থেকেও লাইভ মুছে যাচ্ছে।`
+            : `${what} শুধু এই ডিভাইসে মুছেছে (Firebase কানেক্ট নেই)। ইন্টারনেট চেক করে আবার চেষ্টা করুন।`,
+        null,
+        true
+    );
+}
+
+function deleteAllProducts22() {
+    allProducts = [];
+    currentCategory = "সব";
+    currentBrand = "সব ব্র্যান্ড";
+    setEmptyFlagLocal22("products", true);
+    safeLocalStorageSet("sw_products", allProducts);
+    purgeDeadCartAndWishlist22();
+    refreshAllStoreViewsAfterSync();
+    renderAdminDashboardData();
+    da22Done("সব প্রোডাক্ট ডিলিট হয়েছে!", "সব প্রোডাক্ট মুছে ফেলা হয়েছে।");
+}
+
+function deleteAllCategories22() {
+    let keep = (Array.isArray(categories) ? categories : []).filter(function (c) { return c && c.name === "সব"; });
+    if (!keep.length) {
+        keep = [{ name: "সব", img: defaultCategories[0].img, crop: { scale: 1, x: 0, y: 0 } }];
+    }
+    categories = keep;
+    currentCategory = "সব";
+    safeLocalStorageSet("sw_categories", categories);
+    refreshAllStoreViewsAfterSync();
+    renderAdminDashboardData();
+    da22Done("সব ক্যাটাগরি ডিলিট হয়েছে!", "সব ক্যাটাগরি মুছে ফেলা হয়েছে।");
+}
+
+function deleteAllBrands22() {
+    let keep = (Array.isArray(brands) ? brands : []).filter(function (b) { return getBrandName(b) === "সব ব্র্যান্ড"; });
+    if (!keep.length) {
+        keep = [{ name: "সব ব্র্যান্ড", img: "", status: "Available", crop: { scale: 1, x: 0, y: 0 } }];
+    }
+    brands = keep;
+    currentBrand = "সব ব্র্যান্ড";
+    safeLocalStorageSet("sw_brands", brands);
+    refreshAllStoreViewsAfterSync();
+    renderAdminDashboardData();
+    da22Done("সব ব্র্যান্ড ডিলিট হয়েছে!", "সব ব্র্যান্ড মুছে ফেলা হয়েছে।");
+}
+
+function deleteAllBanners22() {
+    setEmptyFlagLocal22("banners", true);
+    safeLocalStorageSet("sw_banners", []);
+    currentBannerIndex = 0;
+    renderBanners();
+    try { updateBannerPosition(); } catch (e) {}
+    renderAdminDashboardData();
+    da22Done("সব ব্যানার ডিলিট হয়েছে!", "সব ব্যানার মুছে ফেলা হয়েছে।");
+}
+
+/* ---------------------------------------------------------------
+   3) Admin bar (button)
+   --------------------------------------------------------------- */
+const DA22_CFG = {
+    products: {
+        boxId: "admin-product-list-box", title: "সব প্রোডাক্ট একসাথে ডিলিট", unit: "প্রোডাক্ট",
+        count: function () { return Array.isArray(allProducts) ? allProducts.length : 0; },
+        run: function () { deleteAllProducts22(); }
+    },
+    categories: {
+        boxId: "admin-category-list-box", title: "সব ক্যাটাগরি একসাথে ডিলিট", unit: "ক্যাটাগরি",
+        count: function () { return (Array.isArray(categories) ? categories : []).filter(function (c) { return c && c.name && c.name !== "সব"; }).length; },
+        run: function () { deleteAllCategories22(); }
+    },
+    brands: {
+        boxId: "admin-brand-list-box", title: "সব ব্র্যান্ড একসাথে ডিলিট", unit: "ব্র্যান্ড",
+        count: function () { return (Array.isArray(brands) ? brands : []).filter(function (b) { const n = getBrandName(b); return n && n !== "সব ব্র্যান্ড"; }).length; },
+        run: function () { deleteAllBrands22(); }
+    },
+    banners: {
+        boxId: "admin-banner-list-box", title: "সব ব্যানার একসাথে ডিলিট", unit: "ব্যানার",
+        count: function () { return normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners)).length; },
+        run: function () { deleteAllBanners22(); }
+    }
+};
+
+function da22Confirm(title, msg, yesLabel, fn) {
+    if (typeof ntfConfirm === "function") ntfConfirm(title, msg, yesLabel, fn);
+    else if (window.confirm(msg)) fn();
+}
+
+function onDeleteAllClick22(kind) {
+    const cfg = DA22_CFG[kind];
+    const n = cfg.count();
+    if (n === 0) return;
+    da22Confirm(
+        `সব ${cfg.unit} ডিলিট করবেন?`,
+        `${n}টি ${cfg.unit} মুছে যাবে। এটি সব ইউজারের সাইট থেকেও এখনই মুছে যাবে এবং আর ফেরানো যাবে না। দরকার হলে আগে Settings থেকে ডাটা ব্যাকআপ নামিয়ে নিন।`,
+        "হ্যাঁ, সব ডিলিট",
+        function () { cfg.run(); }
+    );
+}
+
+function ensureDeleteAllBars22() {
+    Object.keys(DA22_CFG).forEach(function (kind) {
+        const cfg = DA22_CFG[kind];
+        const box = document.getElementById(cfg.boxId);
+        if (!box || !box.parentNode) return;
+
+        let bar = document.getElementById("da22-bar-" + kind);
+        if (!bar) {
+            bar = document.createElement("div");
+            bar.id = "da22-bar-" + kind;
+            bar.className = "da22-bar";
+            bar.innerHTML = `
+                <div class="da22-txt"><b>${cfg.title}</b><small id="da22-sub-${kind}"></small></div>
+                <button type="button" class="da22-btn" id="da22-btn-${kind}"><i class="fa-solid fa-trash-can"></i> Delete All</button>
+            `;
+            box.parentNode.insertBefore(bar, box);
+            bar.querySelector("button").addEventListener("click", function () { onDeleteAllClick22(kind); });
+        } else if (bar.nextElementSibling !== box) {
+            box.parentNode.insertBefore(bar, box);
+        }
+    });
+}
+
+function updateDeleteAllBars22() {
+    Object.keys(DA22_CFG).forEach(function (kind) {
+        const n = DA22_CFG[kind].count();
+        const sub = document.getElementById("da22-sub-" + kind);
+        const btn = document.getElementById("da22-btn-" + kind);
+        if (sub) sub.textContent = n > 0 ? `মোট ${n} টি আছে` : "মুছে ফেলার মতো কিছু নেই";
+        if (btn) {
+            btn.disabled = n === 0;
+            btn.classList.toggle("off", n === 0);
+        }
+    });
+}
+
+const __origRenderAdminDashboardData22 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData22();
+    try {
+        ensureDeleteAllBars22();
+        updateDeleteAllBars22();
+    } catch (e) {}
+};
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        try { ensureDeleteAllBars22(); updateDeleteAllBars22(); } catch (e) {}
+        attachEmptyFlagListener22();
+    }, 700);
+});
