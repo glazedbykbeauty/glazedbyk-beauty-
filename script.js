@@ -14707,3 +14707,75 @@ window.addEventListener("load", function () {
         setTimeout(setup, 2500);
     });
 })();
+/* =====================================================================
+   gallery-image-fix.js  -  Image 3, 4, 5, 6, 7 e Gallery theke ছবি nawa
+   script.js er ekdom shesh e paste korun. Ager kono code muchben na.
+
+   Ja kore: "Image 3" ... "Image 7" box e click korle phone er Gallery khulbe,
+   ছবি bachhle oi box er URL ghor e boshe jabe ar chhoto preview dekhabe
+   (Image 1 / Image 2 er moto). Image 1 ar 2 ke ar chhuy na.
+   ===================================================================== */
+
+function galFix7() {
+    for (let n = 3; n <= 7; n++) {
+        const urlInput = document.querySelector('input[placeholder="URL ' + n + '"]');
+        if (!urlInput || urlInput.getAttribute("data-galfix") === "1") continue;
+        urlInput.setAttribute("data-galfix", "1");
+
+        const box = urlInput.closest(".prod-sub-img-box") || urlInput.parentElement;
+        if (!box) continue;
+
+        if (!urlInput.id) urlInput.id = "galfix-url-" + n;
+
+        /* preview chhobi */
+        let prev = box.querySelector("img");
+        if (!prev) {
+            prev = document.createElement("img");
+            prev.className = "prod-mini-thumb";
+            prev.alt = "Img " + n;
+            prev.style.display = "none";
+            box.appendChild(prev);
+        }
+        if (!prev.id) prev.id = "galfix-prev-" + n;
+
+        /* nijer file input */
+        const fi = document.createElement("input");
+        fi.type = "file";
+        fi.accept = "image/*";
+        fi.style.display = "none";
+        box.appendChild(fi);
+        fi.addEventListener("change", function (e) {
+            handleGalleryImageUpload(e, urlInput.id, prev.id);
+            setTimeout(function () { fi.value = ""; }, 300);
+        });
+
+        /* "Image N" likha jaygay click korle Gallery */
+        const trigger = box.querySelector(".prod-sub-trigger") || box.firstElementChild;
+        if (trigger && trigger !== urlInput) {
+            trigger.style.cursor = "pointer";
+            trigger.addEventListener("click", function (e) {
+                e.preventDefault();
+                fi.click();
+            });
+        }
+
+        /* URL likhle preview */
+        urlInput.addEventListener("input", function () {
+            const v = urlInput.value.trim();
+            if (v) { prev.src = v; prev.style.display = "block"; } else { prev.style.display = "none"; }
+        });
+    }
+}
+
+window.addEventListener("load", function () {
+    setTimeout(galFix7, 500);
+    setTimeout(galFix7, 2000);
+});
+
+(function hookGalFix7() {
+    const orig = renderAdminDashboardData;
+    renderAdminDashboardData = function () {
+        orig.apply(this, arguments);
+        try { galFix7(); } catch (e) {}
+    };
+})();
