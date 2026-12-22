@@ -15085,3 +15085,277 @@ window.addEventListener("load", function () {
         attachEmptyFlagListener22();
     }, 700);
 });
+/* =====================================================================
+   bulk-delete-and-brand-sort.js
+   script.js er ekdom shesh e paste korun. Ager kono code muchben na.
+   index.html e kono change lagbe na.
+
+   1) Brands page e brand gulo A, B, C ... Z (alphabet) onujayi sajano thakbe.
+      Notun brand dile nijer okhor onujayi sothik jaygay boshe jabe.
+      (Admin e brand list ager moto ache, shudhu customer page ar product form er
+       brand dropdown sajano hoy.)
+   2) Admin e "সব ডিলিট" button: Products, Categories, Brands, Banners
+      - Click korle confirm box ashbe (DELETE likhe nishchit korte hobe)
+      - Delete hole Firebase theke muche jabe ar shob user er phone e live muche jabe
+      - Categories / Brands e "সব" (All) entry ta thakbe (site er jonno dorkar)
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Default sample data (ekta sample product / sample banner) bondho,
+      jeno shob delete korar por abar sample ফিরে na ashe
+   --------------------------------------------------------------- */
+try { defaultProducts.length = 0; } catch (e) {}
+try { defaultBanners.length = 0; } catch (e) {}
+
+/* ---------------------------------------------------------------
+   1) Brand A -> Z
+   --------------------------------------------------------------- */
+function brandSort25(list) {
+    if (!Array.isArray(list)) return list;
+    const head = [];
+    const rest = [];
+    list.forEach(function (b) {
+        (getBrandName(b) === "সব ব্র্যান্ড" ? head : rest).push(b);
+    });
+    rest.sort(function (a, b) {
+        return String(getBrandName(a)).trim().localeCompare(String(getBrandName(b)).trim(), "en", { sensitivity: "base", numeric: true });
+    });
+    return head.concat(rest);
+}
+
+const __origRenderBrandsUI25 = renderBrandsUI;
+renderBrandsUI = function () {
+    const saved = brands;
+    try {
+        brands = brandSort25(saved);
+        return __origRenderBrandsUI25.apply(this, arguments);
+    } finally {
+        brands = saved;
+    }
+};
+
+/* ---------------------------------------------------------------
+   2) Delete All
+   --------------------------------------------------------------- */
+(function injectWipeStyles25() {
+    if (document.getElementById("wipe25-styles")) return;
+    const st = document.createElement("style");
+    st.id = "wipe25-styles";
+    st.textContent = `
+        .wipe25-btn { width: 100%; margin: 10px 0; border: 1.5px solid #fecaca; background: #fff1f2; color: #b91c1c; font-weight: 800; font-size: 0.86rem; padding: 11px; border-radius: 14px; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 8px; box-sizing: border-box; }
+        .wipe25-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        #wipe25-ov { position: fixed; inset: 0; z-index: 2147483000; background: rgba(15, 23, 42, 0.6); display: flex; align-items: center; justify-content: center; padding: 18px; box-sizing: border-box; }
+        .wipe25-card { width: min(90vw, 350px); background: #fff; border-radius: 22px; padding: 22px 18px 16px; text-align: center; box-shadow: 0 24px 60px rgba(15, 23, 42, 0.4); font-family: inherit; }
+        .wipe25-ico { width: 58px; height: 58px; margin: 0 auto 10px; border-radius: 50%; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+        .wipe25-t { font-size: 1.08rem; font-weight: 800; color: #0f172a; }
+        .wipe25-m { font-size: 0.84rem; color: #64748b; line-height: 1.55; margin: 8px 2px 12px; }
+        .wipe25-in { width: 100%; box-sizing: border-box; border: 1.5px solid #fca5a5; border-radius: 12px; padding: 11px 12px; font-size: 0.95rem; text-align: center; letter-spacing: 1px; font-family: inherit; }
+        .wipe25-row { display: flex; gap: 10px; margin-top: 14px; }
+        .wipe25-row button { flex: 1; border: none; border-radius: 999px; padding: 11px 6px; font-weight: 800; font-size: 0.86rem; cursor: pointer; font-family: inherit; }
+        .wipe25-cancel { background: #f1f5f9; color: #334155; }
+        .wipe25-go { background: #dc2626; color: #fff; }
+        .wipe25-go:disabled { background: #fca5a5; cursor: not-allowed; }
+    `;
+    document.head.appendChild(st);
+})();
+
+const WIPE25_FB = {
+    products: ["store_sync/sw_products", "products"],
+    banners: ["store_sync/sw_banners", "banners"],
+    categories: ["store_sync/sw_categories", "categories"],
+    brands: ["store_sync/sw_brands", "brands"]
+};
+
+function wipe25FbReady() {
+    return typeof firebaseInitialized !== "undefined" && firebaseInitialized && typeof firebaseDb !== "undefined" && firebaseDb;
+}
+
+function wipe25Count(type) {
+    if (type === "products") return Array.isArray(allProducts) ? allProducts.length : 0;
+    if (type === "categories") return (Array.isArray(categories) ? categories : []).filter(function (c) { return c && c.name && c.name !== "সব"; }).length;
+    if (type === "brands") return (Array.isArray(brands) ? brands : []).filter(function (b) { const n = getBrandName(b); return n && n !== "সব ব্র্যান্ড"; }).length;
+    if (type === "banners") return normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners)).length;
+    return 0;
+}
+
+const WIPE25_META = {
+    products: { label: "প্রোডাক্ট", btn: "wipe25-products" },
+    categories: { label: "ক্যাটাগরি", btn: "wipe25-categories" },
+    brands: { label: "ব্র্যান্ড", btn: "wipe25-brands" },
+    banners: { label: "ব্যানার", btn: "wipe25-banners" }
+};
+
+function wipe25Anchor(type) {
+    if (type === "products") return { el: document.querySelector("#tab-products .prod-list-header-row"), pos: "afterend" };
+    if (type === "categories") return { el: document.querySelector("#tab-categories .prod-list-header-row"), pos: "afterend" };
+    if (type === "brands") return { el: document.getElementById("adm14-brand-tools") || document.getElementById("admin-brand-list-box"), pos: "beforebegin" };
+    return { el: document.getElementById("admin-banner-list-box"), pos: "beforebegin" };
+}
+
+function wipe25EnsureButtons() {
+    Object.keys(WIPE25_META).forEach(function (type) {
+        const meta = WIPE25_META[type];
+        let btn = document.getElementById(meta.btn);
+        if (!btn) {
+            const a = wipe25Anchor(type);
+            if (!a.el) return;
+            btn = document.createElement("button");
+            btn.type = "button";
+            btn.id = meta.btn;
+            btn.className = "wipe25-btn";
+            btn.addEventListener("click", function () { wipe25Ask(type); });
+            a.el.insertAdjacentElement(a.pos, btn);
+        }
+        const n = wipe25Count(type);
+        btn.disabled = n === 0;
+        btn.innerHTML = n === 0
+            ? `<i class="fa-solid fa-trash-can"></i> কোনো ${meta.label} নেই`
+            : `<i class="fa-solid fa-trash-can"></i> সব ${meta.label} ডিলিট করুন (${n})`;
+    });
+}
+
+function wipe25Ask(type) {
+    const meta = WIPE25_META[type];
+    const n = wipe25Count(type);
+    if (!n) return;
+
+    const old = document.getElementById("wipe25-ov");
+    if (old) old.remove();
+    const ov = document.createElement("div");
+    ov.id = "wipe25-ov";
+    ov.innerHTML = `
+        <div class="wipe25-card">
+            <div class="wipe25-ico"><i class="fa-solid fa-triangle-exclamation"></i></div>
+            <div class="wipe25-t">সব ${meta.label} ডিলিট করবেন?</div>
+            <div class="wipe25-m">${n}টি ${meta.label} সবার ফোন থেকেও মুছে যাবে। এটা আর ফেরানো যাবে না।<br>নিশ্চিত করতে নিচে <b>DELETE</b> লিখুন।</div>
+            <input type="text" class="wipe25-in" id="wipe25-in" placeholder="DELETE" autocomplete="off" autocapitalize="characters">
+            <div class="wipe25-row">
+                <button type="button" class="wipe25-cancel" id="wipe25-cancel">বাতিল</button>
+                <button type="button" class="wipe25-go" id="wipe25-go" disabled>সব ডিলিট করুন</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(ov);
+
+    const input = document.getElementById("wipe25-in");
+    const go = document.getElementById("wipe25-go");
+    const close = function () { if (ov.parentNode) ov.parentNode.removeChild(ov); };
+    input.addEventListener("input", function () { go.disabled = input.value.trim().toUpperCase() !== "DELETE"; });
+    document.getElementById("wipe25-cancel").addEventListener("click", close);
+    ov.addEventListener("click", function (e) { if (e.target === ov) close(); });
+    go.addEventListener("click", function () {
+        if (go.disabled) return;
+        close();
+        wipe25Run(type);
+    });
+}
+
+/* Ei device e local data khali kora + screen refresh */
+function wipe25ApplyLocal(type) {
+    if (type === "products") {
+        allProducts = [];
+        try { localStorage.setItem("sw_products", "[]"); } catch (e) {}
+        currentBrand = "সব ব্র্যান্ড";
+    } else if (type === "banners") {
+        try { localStorage.setItem("sw_banners", "[]"); } catch (e) {}
+        try { renderBanners(); } catch (e) {}
+    } else if (type === "categories") {
+        const keep = (Array.isArray(categories) ? categories : []).filter(function (c) { return c && c.name === "সব"; });
+        categories = keep.length ? keep : [{ name: "সব", img: defaultCategories[0].img, crop: { scale: 1, x: 0, y: 0 } }];
+        try { localStorage.setItem("sw_categories", JSON.stringify(categories)); } catch (e) {}
+        currentCategory = "সব";
+    } else if (type === "brands") {
+        const keep = (Array.isArray(brands) ? brands : []).filter(function (b) { return getBrandName(b) === "সব ব্র্যান্ড"; });
+        brands = keep.length ? keep : [{ name: "সব ব্র্যান্ড", img: "", status: "Available", crop: { scale: 1, x: 0, y: 0 } }];
+        try { localStorage.setItem("sw_brands", JSON.stringify(brands)); } catch (e) {}
+        currentBrand = "সব ব্র্যান্ড";
+    }
+    try { refreshAllStoreViewsAfterSync(); } catch (e) {}
+    try { renderAdminDashboardData(); } catch (e) {}
+}
+
+function wipe25MarkSeen(type, ts) {
+    const seen = safeJsonParse("sw_wipe_seen", {});
+    seen[type] = ts;
+    try { localStorage.setItem("sw_wipe_seen", JSON.stringify(seen)); } catch (e) {}
+}
+
+function wipe25Run(type) {
+    const ts = Date.now();
+    wipe25ApplyLocal(type);
+    wipe25MarkSeen(type, ts);
+
+    let pushed = false;
+    if (wipe25FbReady()) {
+        try {
+            const paths = WIPE25_FB[type];
+            if (type === "products" || type === "banners") {
+                paths.forEach(function (p) { firebaseDb.ref(p).remove().catch(function () {}); });
+                firebaseDb.ref("store_sync/sw_wipe/" + type).set(ts).catch(function () {});
+            } else {
+                const payload = sanitizeForFirebase(type === "categories" ? categories : brands);
+                paths.forEach(function (p) { firebaseDb.ref(p).set(payload).catch(function () {}); });
+            }
+            pushed = true;
+        } catch (e) {}
+    }
+
+    const label = WIPE25_META[type].label;
+    if (pushed) {
+        showSuccessModal("ডিলিট হয়েছে!", `সব ${label} মুছে ফেলা হয়েছে। সবার ফোনেও লাইভ মুছে যাচ্ছে।`, null, true);
+    } else {
+        showSuccessModal("সতর্কতা!", `সব ${label} শুধু এই ডিভাইসে মুছেছে। Firebase কানেক্ট হয়নি, ইন্টারনেট চেক করে আবার চেষ্টা করুন।`, null, true);
+    }
+}
+
+/* Onno user der phone: products / banners khali hole local o khali */
+function wipe25AttachListener() {
+    if (!wipe25FbReady()) { setTimeout(wipe25AttachListener, 800); return; }
+    if (window.__wipe25Listener) return;
+    window.__wipe25Listener = true;
+
+    firebaseDb.ref("store_sync/sw_wipe").on("value", function (snap) {
+        const v = snap.val() || {};
+        const seen = safeJsonParse("sw_wipe_seen", {});
+        ["products", "banners"].forEach(function (type) {
+            const ts = Number(v[type]) || 0;
+            if (!ts || ts <= (Number(seen[type]) || 0)) return;
+
+            firebaseDb.ref("store_sync/sw_" + type).once("value").then(function (s) {
+                const val = s.val();
+                const empty = val === null || val === undefined ||
+                    (Array.isArray(val) && !val.length) ||
+                    (typeof val === "object" && !Object.keys(val).length);
+                /* ekhono khali hole-i muchbo; notun data thakle normal listener ta boshabe */
+                if (empty) wipe25ApplyLocal(type);
+                wipe25MarkSeen(type, ts);
+            }).catch(function () {});
+        });
+    });
+}
+
+/* Banner na thakle slider er jaygata lukano */
+const __origRenderBanners25 = renderBanners;
+renderBanners = function () {
+    __origRenderBanners25.apply(this, arguments);
+    try {
+        const slider = document.getElementById("banner-slider");
+        const has = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners)).length > 0;
+        if (slider) slider.style.display = has ? "" : "none";
+    } catch (e) {}
+};
+
+const __origRenderAdminDashboardData25 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    __origRenderAdminDashboardData25();
+    try { wipe25EnsureButtons(); } catch (e) {}
+};
+
+window.addEventListener("load", function () {
+    setTimeout(function () {
+        try { wipe25EnsureButtons(); } catch (e) {}
+        try { renderBanners(); } catch (e) {}
+        try { renderBrandsUI(); } catch (e) {}
+        wipe25AttachListener();
+    }, 600);
+});
