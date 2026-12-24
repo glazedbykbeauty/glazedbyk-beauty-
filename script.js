@@ -15431,3 +15431,684 @@ window.addEventListener("load", function () {
     }
     window.addEventListener("load", function () { setTimeout(window.vpReset26, 300); });
 })();
+/* =====================================================================
+   admin-fixes-23.js  -  Hang fix + loading feedback + speed
+   script.js er ekdom shesh e, admin-fixes-22.js code er NICHE paste korun.
+   Ager kono code muchben na. index.html e kono change lagbe na.
+
+   Ja ja hobe:
+   1) Admin panel er jekono button chaple SATHE SATHE upore "লোড হচ্ছে…" pill + gulabi bar
+      ashbe (ager moto hang hoye kichu dekhato na). Double-tap e duibar kaj hobe na.
+   2) Product publish korle upore live timer ("পাবলিশ হচ্ছে… 7.3s") dekhabe, shesh e
+      toast e dekhabe kothay koto shomoy legeche (prostuti / local save / Firebase)
+   3) Firebase e save hocche kina, upore "☁️ সার্ভারে সেভ হচ্ছে…" dekhabe
+   4) Admin render ager moto ekbare shob list "+=" kore na (onek fast)
+   5) Data na bodlale admin tab bodlate ar bar bar shob kichu abar render hobe na
+   6) Nijer likhe dewa data Firebase theke abar ese duibar render hobe na
+   7) Customer der phone e admin-only live data (activity/presence) ar download hobe na
+   8) Notun upload kora chobi ager cheye choto (720px) hobe + Settings e
+      "ছবি ছোট করুন" button (ager boro chobi gulo ekbare choto kore dibe)
+   9) Phone er storage bhorti hole ager moto chupchap save fail hobe na
+   ===================================================================== */
+
+/* ---------------------------------------------------------------
+   0) Styles + Busy pill + Toast
+   --------------------------------------------------------------- */
+(function injectA23Styles() {
+    if (document.getElementById("a23-styles")) return;
+    const st = document.createElement("style");
+    st.id = "a23-styles";
+    st.textContent = `
+        #a23-bar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 100085; display: none; overflow: hidden; background: rgba(216, 27, 122, 0.15); }
+        #a23-bar.on { display: block; }
+        #a23-bar i { position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 3px; background: linear-gradient(90deg, #d81b7a, #ee4a92); animation: a23Slide 1.1s ease-in-out infinite; }
+        @keyframes a23Slide { 0% { left: -40%; } 100% { left: 100%; } }
+        #a23-pill { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 100086; display: none; align-items: center; gap: 9px; padding: 9px 16px; border-radius: 999px; background: #3b0f2b; color: #fff; font-size: 0.82rem; font-weight: 800; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3); max-width: 92vw; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        #a23-pill.on { display: flex; }
+        .a23-spin { width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, 0.35); border-top-color: #ff8cc6; animation: a23Rot 0.7s linear infinite; flex-shrink: 0; }
+        @keyframes a23Rot { to { transform: rotate(360deg); } }
+        #a23-toast { position: fixed; left: 50%; bottom: 88px; transform: translateX(-50%); z-index: 100087; display: none; max-width: 92vw; padding: 11px 16px; border-radius: 16px; background: #0f172a; color: #fff; font-size: 0.8rem; font-weight: 700; line-height: 1.5; text-align: center; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35); box-sizing: border-box; }
+        #a23-toast.on { display: block; }
+    `;
+    document.head.appendChild(st);
+})();
+
+const A23 = { tokens: new Map(), seq: 0, tick: null };
+
+function a23Now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+function a23Secs(ms) { return (Math.max(0, ms) / 1000).toFixed(1) + "s"; }
+
+function ensureA23UI() {
+    if (!document.body || document.getElementById("a23-pill")) return;
+    const bar = document.createElement("div");
+    bar.id = "a23-bar";
+    bar.innerHTML = "<i></i>";
+    const pill = document.createElement("div");
+    pill.id = "a23-pill";
+    pill.innerHTML = '<span class="a23-spin"></span><span class="a23-t"></span>';
+    const toast = document.createElement("div");
+    toast.id = "a23-toast";
+    document.body.appendChild(bar);
+    document.body.appendChild(pill);
+    document.body.appendChild(toast);
+}
+
+function a23Busy(label, prio) {
+    const id = ++A23.seq;
+    A23.tokens.set(id, { label: label, t0: a23Now(), prio: prio || 0 });
+    a23Paint();
+    return id;
+}
+
+function a23Idle(id) {
+    if (A23.tokens.delete(id)) a23Paint();
+}
+
+function a23Paint() {
+    ensureA23UI();
+    const bar = document.getElementById("a23-bar");
+    const pill = document.getElementById("a23-pill");
+    if (!bar || !pill) return;
+
+    if (!A23.tokens.size) {
+        bar.classList.remove("on");
+        pill.classList.remove("on");
+        if (A23.tick) { clearInterval(A23.tick); A23.tick = null; }
+        return;
+    }
+    let best = null;
+    A23.tokens.forEach(function (v) { if (!best || v.prio >= best.prio) best = v; });
+    const sec = (a23Now() - best.t0) / 1000;
+    pill.querySelector(".a23-t").textContent = best.label + (sec >= 1 ? " · " + sec.toFixed(1) + "s" : "");
+    bar.classList.add("on");
+    pill.classList.add("on");
+    if (!A23.tick) A23.tick = setInterval(a23Paint, 200);
+}
+
+function a23Toast(text, ms) {
+    ensureA23UI();
+    const t = document.getElementById("a23-toast");
+    if (!t) return;
+    t.textContent = text;
+    t.classList.add("on");
+    clearTimeout(t.__h);
+    t.__h = setTimeout(function () { t.classList.remove("on"); }, ms || 5000);
+}
+
+/* ---------------------------------------------------------------
+   1) Button click: sathe sathe loading dekhano (hang er feel nai)
+   Click ta ~2 frame por replay kora hoy, tai age pill screen e ashe,
+   tarpor bhari kaj shuru hoy.
+   --------------------------------------------------------------- */
+const A23_SCOPES = "#inline-admin-dashboard, #ntf-confirm-overlay, #admin-login-modal";
+const A23_SKIP = ".mt-switch, .lsc-seg button, .mt-chips button, .otm-chips button, .adm14-clear, .pf18-clear, [data-a23-instant]";
+
+window.__a23Replay = false;
+window.__a23Pending = false;
+window.__pub23 = null;
+
+function a23BtnText(btn) {
+    return String(btn.innerText || btn.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+function a23LabelFor(txt) {
+    if (/পাবলিশ|publish/i.test(txt)) return "পাবলিশ হচ্ছে…";
+    if (/delete|ডিলিট|remove|রিমুভ/i.test(txt)) return "ডিলিট হচ্ছে…";
+    if (/save|সেভ|update|আপডেট/i.test(txt)) return "সেভ হচ্ছে…";
+    return "লোড হচ্ছে…";
+}
+
+function a23StartPublish() {
+    if (window.__pub23 && !window.__pub23.done) return;
+    const p = { t0: a23Now(), done: false };
+    p.tok = a23Busy("প্রোডাক্ট পাবলিশ হচ্ছে…", 2);
+    p.guard = setTimeout(function () { a23PubFinish(false); }, 90000);
+    window.__pub23 = p;
+}
+
+function a23PubFinish(ok) {
+    const p = window.__pub23;
+    if (!p || p.done) return;
+    p.done = true;
+    window.__pub23 = null;
+    clearTimeout(p.guard);
+    clearTimeout(p.tmo);
+    if (p.tok) a23Idle(p.tok);
+    if (!ok) return;
+
+    const total = a23Now() - p.t0;
+    const parts = [];
+    if (p.tSave0) parts.push("প্রস্তুতি " + a23Secs(p.tSave0 - p.t0));
+    if (p.tSave0 && p.tSave1) parts.push("লোকাল সেভ " + a23Secs(p.tSave1 - p.tSave0));
+    if (p.tAck && p.tSave1) parts.push("Firebase " + a23Secs(p.tAck - p.tSave1));
+    a23Toast("⏱ পাবলিশ হতে মোট " + a23Secs(total) + (parts.length ? "  ( " + parts.join(" · ") + " )" : ""), 14000);
+}
+
+document.addEventListener("click", function (e) {
+    if (window.__a23Replay || !e.isTrusted) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    const btn = t.closest("button");
+    if (!btn || btn.disabled) return;
+
+    const scope = btn.closest(A23_SCOPES);
+    if (!scope) return;
+    if (scope.id === "inline-admin-dashboard" && scope.style.display === "none") return;
+    if (btn.closest("label") || btn.matches(A23_SKIP) || btn.closest(".mt-switch")) return;
+
+    const oc = btn.getAttribute("onclick") || "";
+    if (/copyParcelSticker|downloadDataBackup|window\.open/i.test(oc)) return;
+
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if (window.__a23Pending) return;
+    window.__a23Pending = true;
+
+    const txt = a23BtnText(btn);
+    if (/প্রোডাক্ট\s*পাবলিশ|publish\s*product/i.test(txt)) a23StartPublish();
+
+    const tok = a23Busy(a23LabelFor(txt), 0);
+    const failSafe = setTimeout(function () { window.__a23Pending = false; a23Idle(tok); }, 20000);
+
+    requestAnimationFrame(function () {
+        setTimeout(function () {
+            window.__a23Replay = true;
+            try {
+                btn.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+            } catch (err) {
+                try { console.error(err); } catch (e2) {}
+            } finally {
+                window.__a23Replay = false;
+                window.__a23Pending = false;
+            }
+            clearTimeout(failSafe);
+            requestAnimationFrame(function () { setTimeout(function () { a23Idle(tok); }, 0); });
+        }, 30);
+    });
+}, true);
+
+/* Popup ashle publish shesh (success hole timing toast, error hole shudhu bondho) */
+const __origShowSuccessModal23 = showSuccessModal;
+showSuccessModal = function (title, message, callback, isError) {
+    try {
+        const p = window.__pub23;
+        if (p && !p.done) {
+            if (isError) {
+                a23PubFinish(false);
+            } else if (p.tSave1 && !p.tAck) {
+                p.waitAck = true;
+                p.tmo = setTimeout(function () { a23PubFinish(true); }, 8000);
+            } else {
+                a23PubFinish(true);
+            }
+        }
+    } catch (e) {}
+    return __origShowSuccessModal23.apply(this, arguments);
+};
+
+/* ---------------------------------------------------------------
+   2) Local save timing + phone storage bhorti hole Firebase e tobu pathano
+   --------------------------------------------------------------- */
+const __origSafeSet23 = safeLocalStorageSet;
+safeLocalStorageSet = function (key, value) {
+    const p = window.__pub23;
+    if (p && key === "sw_products") p.tSave0 = p.tSave0 || a23Now();
+
+    const ok = __origSafeSet23.apply(this, arguments);
+
+    if (p && key === "sw_products") p.tSave1 = a23Now();
+
+    if (!ok && window.__adminSessionActive && !isApplyingRemoteSync && FIREBASE_SYNC_KEYS.indexOf(key) > -1) {
+        try {
+            let payload = value;
+            if (key === "sw_order_serial") payload = Number(value);
+            else if (typeof value === "string") { try { payload = JSON.parse(value); } catch (e) {} }
+            pushStoreKeyToFirebase(key, payload);
+            a23Toast("⚠ ফোনের স্টোরেজ ভর্তি, তাই শুধু Firebase এ সেভ হয়েছে। Settings > \"ছবি ছোট করুন\" চাপুন।", 9000);
+        } catch (e) {}
+    }
+    return ok;
+};
+
+/* ---------------------------------------------------------------
+   3) Firebase: save track + echo skip + admin-only listener lazy
+   --------------------------------------------------------------- */
+function a23Stable(v) {
+    if (v === null || v === undefined) return "null";
+    if (typeof v !== "object") return JSON.stringify(v);
+    if (Array.isArray(v)) return "[" + v.map(a23Stable).join(",") + "]";
+    const ks = Object.keys(v).filter(function (k) { return v[k] !== undefined && v[k] !== null; }).sort();
+    return "{" + ks.map(function (k) { return JSON.stringify(k) + ":" + a23Stable(v[k]); }).join(",") + "}";
+}
+
+const A23_ECHO = {
+    "/store_sync/sw_products": { key: "sw_products", norm: function (v) { return normalizeProductsList(v); } },
+    "/store_sync/sw_categories": { key: "sw_categories", norm: function (v) { return normalizeCategoriesArray(v); } },
+    "/store_sync/sw_brands": { key: "sw_brands", norm: function (v) { return normalizeBrandsArray(v, allProducts); } },
+    "/store_sync/sw_banners": { key: "sw_banners", norm: function (v) { return normalizeBannersArray(v); } }
+};
+const A23_LAZY_PATHS = ["/store_sync/user_activity", "/store_sync/user_presence"];
+window.__a23LazyOn = [];
+
+function a23WrapEcho(suffix, cfg, cb) {
+    return function (snap) {
+        try {
+            const remote = snap.val();
+            if (Array.isArray(remote) && remote.length) {
+                const local = safeJsonParse(cfg.key, null);
+                if (Array.isArray(local) && local.length && a23Stable(cfg.norm(remote)) === a23Stable(cfg.norm(local))) {
+                    window.dispatchEvent(new CustomEvent("firebase:synced", { detail: { key: cfg.key } }));
+                    return;
+                }
+            }
+        } catch (e) {}
+        return cb.apply(this, arguments);
+    };
+}
+
+function a23TrackSet(url, p) {
+    if (!p || typeof p.then !== "function" || !window.__adminSessionActive) return;
+    if (!/\/store_sync\/sw_[a-z_]+$/.test(url)) return;
+    const tok = a23Busy("☁️ সার্ভারে সেভ হচ্ছে…", 1);
+    const done = function () {
+        a23Idle(tok);
+        const pb = window.__pub23;
+        if (pb && /\/sw_products$/.test(url) && !pb.tAck) {
+            pb.tAck = a23Now();
+            if (pb.waitAck) a23PubFinish(true);
+        }
+    };
+    p.then(done, done);
+    setTimeout(done, 45000);
+}
+
+function a23PatchFirebase() {
+    if (window.__a23FbPatched) return true;
+    try {
+        const fb = window.firebase;
+        const Ref = fb && fb.database && fb.database.Reference && fb.database.Reference.prototype;
+        if (!Ref || typeof Ref.on !== "function" || typeof Ref.set !== "function") return false;
+        window.__a23FbPatched = true;
+
+        const origOn = Ref.on;
+        const origSet = Ref.set;
+
+        Ref.set = function () {
+            const p = origSet.apply(this, arguments);
+            try { a23TrackSet(String(this.toString()), p); } catch (e) {}
+            return p;
+        };
+
+        Ref.on = function (evt, cb) {
+            try {
+                if (evt === "value" && typeof cb === "function") {
+                    const url = String(this.toString());
+
+                    if (!window.__adminSessionActive && A23_LAZY_PATHS.some(function (s) { return url.endsWith(s); })) {
+                        window.__a23LazyOn.push({ ref: this, args: arguments });
+                        return cb;
+                    }
+
+                    const keys = Object.keys(A23_ECHO);
+                    for (let i = 0; i < keys.length; i++) {
+                        if (url.endsWith(keys[i])) {
+                            const args = Array.prototype.slice.call(arguments);
+                            args[1] = a23WrapEcho(keys[i], A23_ECHO[keys[i]], cb);
+                            return origOn.apply(this, args);
+                        }
+                    }
+                }
+            } catch (e) {}
+            return origOn.apply(this, arguments);
+        };
+
+        window.__a23OrigOn = origOn;
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function a23FlushLazyListeners() {
+    const list = window.__a23LazyOn.splice(0);
+    const orig = window.__a23OrigOn;
+    if (!orig) return;
+    list.forEach(function (it) {
+        try { orig.apply(it.ref, it.args); } catch (e) {}
+    });
+}
+
+if (!a23PatchFirebase()) {
+    let a23Tries = 0;
+    const a23Iv = setInterval(function () {
+        if (a23PatchFirebase() || ++a23Tries > 400) clearInterval(a23Iv);
+    }, 25);
+}
+
+/* Admin panel khulle tokhon admin-only live data (activity / presence) shuru hobe */
+const __origOpenInlineAdmin23 = openInlineAdmin;
+openInlineAdmin = function () {
+    const r = __origOpenInlineAdmin23.apply(this, arguments);
+    try { a23FlushLazyListeners(); } catch (e) {}
+    return r;
+};
+
+/* ---------------------------------------------------------------
+   4) Background kaj komano (shobar phone e)
+   --------------------------------------------------------------- */
+/* Activity section shudhu admin panel khola thakle render hobe */
+const __origRenderActivity23 = renderAdminActivitySection;
+renderAdminActivitySection = function () {
+    const dash = document.getElementById("inline-admin-dashboard");
+    if (!dash || dash.style.display === "none") return;
+    return __origRenderActivity23.apply(this, arguments);
+};
+
+/* trackUserActivity: 4 second er moddhe bar bar likhbe na */
+const __origTrack23 = trackUserActivity;
+let __lastTrackAt23 = 0;
+let __lastTrackLeaving23 = false;
+trackUserActivity = function (isLeaving) {
+    const now = Date.now();
+    if (!isLeaving && !__lastTrackLeaving23 && now - __lastTrackAt23 < 4000) return;
+    __lastTrackAt23 = now;
+    __lastTrackLeaving23 = Boolean(isLeaving);
+    return __origTrack23.apply(this, arguments);
+};
+
+/* ---------------------------------------------------------------
+   5) innerHTML "+=" loop ke O(n) kora
+   (ager moto: proti card e pura list abar parse hoto, ekhon shudhu notun ta)
+   --------------------------------------------------------------- */
+const A23_BUFFER_IDS = [
+    "product-grid", "admin-product-list-box", "admin-orders-container", "admin-discount-products-list",
+    "admin-users-list-box", "admin-category-list-box", "admin-brand-list-box", "admin-banner-list-box",
+    "all-categories-grid-cards", "brand-grid-cards", "circle-category-bar", "udash-orders-list",
+    "udash-wishlist-grid", "cart-items"
+];
+
+function a23Bufferize(el) {
+    if (!el || el.__buf23) return;
+    const d = Object.getOwnPropertyDescriptor(Element.prototype, "innerHTML");
+    if (!d || !d.get || !d.set) return;
+    let shadow = null;
+    try {
+        Object.defineProperty(el, "innerHTML", {
+            configurable: true,
+            get: function () { return shadow !== null ? shadow : d.get.call(el); },
+            set: function (v) {
+                const s = String(v === null || v === undefined ? "" : v);
+                if (shadow !== null && s.length > shadow.length && s.startsWith(shadow)) {
+                    el.insertAdjacentHTML("beforeend", s.slice(shadow.length));
+                } else {
+                    d.set.call(el, s);
+                }
+                shadow = s;
+            }
+        });
+        el.__buf23 = true;
+    } catch (e) {}
+}
+
+function a23BufferizeAll() {
+    A23_BUFFER_IDS.forEach(function (id) { a23Bufferize(document.getElementById(id)); });
+}
+a23BufferizeAll();
+
+/* ---------------------------------------------------------------
+   6) Admin dashboard: data na bodlale abar shob render korbe na
+   --------------------------------------------------------------- */
+const A23_DIRTY_KEYS = new Set([
+    "sw_products", "sw_categories", "sw_brands", "sw_banners", "sw_config", "sw_social",
+    "sw_brand_hero_cfg", "sw_orders", "sw_users", "sw_notifications", "sw_local_notifs",
+    "sw_cat_translations", "sw_lang_sections", "sw_site_lang", "sw_lang", "sw_empty_flags",
+    "sw_maintenance", "sw_section_font_styles", "sw_alert_prefs"
+]);
+window.__a23Dirty = true;
+
+const __setItem23 = Storage.prototype.setItem;
+Storage.prototype.setItem = function (k) {
+    if (this === window.localStorage && A23_DIRTY_KEYS.has(k)) window.__a23Dirty = true;
+    return __setItem23.apply(this, arguments);
+};
+
+function a23UiSig() {
+    let exp = 0;
+    try {
+        const n = (typeof nowSrv13 === "function") ? nowSrv13() : Date.now();
+        (Array.isArray(allProducts) ? allProducts : []).forEach(function (p) {
+            if (Number(p.offerEndsAt) > 0 && Number(p.offerEndsAt) <= n) exp++;
+        });
+    } catch (e) {}
+    const val = function (id) { const el = document.getElementById(id); return el ? el.value : ""; };
+    return [
+        exp,
+        (typeof getLangCode === "function" ? getLangCode() : ""),
+        (typeof currentAdminOrderFilter !== "undefined" ? currentAdminOrderFilter : ""),
+        window.__ord18Date || "",
+        val("admin-order-search-input"), val("admin-user-search-input"), val("admin-prod-search-input")
+    ].join("|");
+}
+
+let __rendered23 = false;
+let __lastSig23 = "";
+const __origRenderDash23 = renderAdminDashboardData;
+renderAdminDashboardData = function () {
+    if (isApplyingRemoteSync && typeof isAdminTypingNow === "function" && isAdminTypingNow()) return;
+
+    const sig = a23UiSig();
+    if (__rendered23 && !window.__a23Dirty && sig === __lastSig23) return;
+
+    window.__a23Dirty = false;
+    try {
+        return __origRenderDash23.apply(this, arguments);
+    } finally {
+        __rendered23 = true;
+        __lastSig23 = sig;
+        try { a23EnsureSettingsCard(); } catch (e) {}
+    }
+};
+
+/* Offer expiry hole admin list abar render korte hobe */
+if (typeof otmOnOfferChange13 === "function") {
+    const __origOtmChange23 = otmOnOfferChange13;
+    otmOnOfferChange13 = function () {
+        window.__a23Dirty = true;
+        return __origOtmChange23.apply(this, arguments);
+    };
+}
+
+/* ---------------------------------------------------------------
+   7) Chobi: choto upload + "ছবি ছোট করুন" (ager boro chobi shob)
+   --------------------------------------------------------------- */
+function handleGalleryImageUpload(event, targetInputId, previewId, cropPrefixId = null) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+        showSuccessModal("ভুল ফাইল!", "দয়া করে একটি ছবি (Image) ফাইল সিলেক্ট করুন।", null, true);
+        return;
+    }
+
+    const tok = a23Busy("ছবি প্রসেস হচ্ছে…");
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = function () {
+        try {
+            const maxDim = /banner/i.test(String(targetInputId)) ? 1000 : 720;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            const s = Math.min(1, maxDim / Math.max(w, h));
+            w = Math.max(1, Math.round(w * s));
+            h = Math.max(1, Math.round(h * s));
+
+            const canvas = document.createElement("canvas");
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+            const inputEl = document.getElementById(targetInputId);
+            if (inputEl) {
+                inputEl.value = dataUrl;
+                inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+            const prevEl = previewId ? document.getElementById(previewId) : null;
+            if (prevEl) {
+                prevEl.src = dataUrl;
+                prevEl.style.display = "block";
+            }
+            if (cropPrefixId) syncMediaCropLive(cropPrefixId, dataUrl);
+        } finally {
+            URL.revokeObjectURL(url);
+            a23Idle(tok);
+        }
+    };
+    img.onerror = function () {
+        URL.revokeObjectURL(url);
+        a23Idle(tok);
+        showSuccessModal("ভুল ফাইল!", "ছবিটি পড়া যায়নি, অন্য একটি ছবি দিন।", null, true);
+    };
+    img.src = url;
+}
+
+function a23IsBigDataUrl(s) {
+    return typeof s === "string" && s.indexOf("data:image/") === 0 && s.length > 60000;
+}
+
+function a23Recompress(src, maxDim, quality) {
+    return new Promise(function (resolve) {
+        const img = new Image();
+        img.onload = function () {
+            try {
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                const s = Math.min(1, maxDim / Math.max(w, h));
+                w = Math.max(1, Math.round(w * s));
+                h = Math.max(1, Math.round(h * s));
+                const c = document.createElement("canvas");
+                c.width = w;
+                c.height = h;
+                const ctx = c.getContext("2d");
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, w, h);
+                ctx.drawImage(img, 0, 0, w, h);
+                resolve(c.toDataURL("image/jpeg", quality));
+            } catch (e) { resolve(src); }
+        };
+        img.onerror = function () { resolve(src); };
+        img.src = src;
+    });
+}
+
+async function optimizeAllImages23() {
+    const jobs = [];
+    const add = function (obj, key, max, group) {
+        if (obj && typeof obj === "object" && a23IsBigDataUrl(obj[key])) jobs.push({ obj: obj, key: key, max: max, group: group });
+    };
+
+    (Array.isArray(allProducts) ? allProducts : []).forEach(function (p) {
+        add(p, "img", 720, "products"); add(p, "img2", 720, "products"); add(p, "img3", 720, "products");
+    });
+    (Array.isArray(categories) ? categories : []).forEach(function (c) { add(c, "img", 400, "categories"); });
+    (Array.isArray(brands) ? brands : []).forEach(function (b) { add(b, "img", 600, "brands"); });
+    const banners = normalizeBannersArray(safeJsonParse("sw_banners", defaultBanners));
+    banners.forEach(function (b) { add(b, "url", 1000, "banners"); });
+
+    if (!jobs.length) {
+        a23Toast("✅ কোনো বড় ছবি নেই, সব ঠিক আছে।", 4000);
+        return;
+    }
+
+    const tok = a23Busy("ছবি ছোট হচ্ছে…", 2);
+    const changed = {};
+    let saved = 0;
+    let done = 0;
+
+    try {
+        for (let i = 0; i < jobs.length; i++) {
+            const j = jobs[i];
+            const tk = A23.tokens.get(tok);
+            if (tk) tk.label = "ছবি ছোট হচ্ছে " + (i + 1) + "/" + jobs.length;
+            const src = j.obj[j.key];
+            const out = await a23Recompress(src, j.max, 0.72);
+            if (out && out.length < src.length * 0.85) {
+                saved += src.length - out.length;
+                j.obj[j.key] = out;
+                changed[j.group] = true;
+                done++;
+            }
+            await new Promise(function (r) { setTimeout(r, 0); });
+        }
+
+        if (changed.products) safeLocalStorageSet("sw_products", allProducts);
+        if (changed.categories) safeLocalStorageSet("sw_categories", categories);
+        if (changed.brands) safeLocalStorageSet("sw_brands", brands);
+        if (changed.banners) safeLocalStorageSet("sw_banners", banners);
+        refreshAllStoreViewsAfterSync();
+    } finally {
+        a23Idle(tok);
+    }
+
+    window.__a23Dirty = true;
+    a23UpdateSizeInfo();
+    a23Toast("✅ " + done + "টি ছবি ছোট হয়েছে · " + (saved / 1048576).toFixed(1) + " MB কমেছে", 8000);
+}
+
+function a23SizeText() {
+    const mb = function (k) { try { return ((localStorage.getItem(k) || "").length / 1048576); } catch (e) { return 0; } };
+    const p = mb("sw_products"), c = mb("sw_categories"), b = mb("sw_brands"), n = mb("sw_banners");
+    const total = p + c + b + n;
+    return "প্রোডাক্ট " + p.toFixed(1) + " MB · ব্যানার " + n.toFixed(1) + " MB · মোট " + total.toFixed(1) +
+        " MB" + (total > 3.5 ? "  ⚠ প্রায় ভর্তি (ফোনের সীমা ~5 MB)" : "");
+}
+
+function a23UpdateSizeInfo() {
+    const el = document.getElementById("a23-size-info");
+    if (el) el.textContent = a23SizeText();
+}
+
+function a23EnsureSettingsCard() {
+    const tab = document.getElementById("tab-settings");
+    if (!tab) return;
+    if (document.getElementById("a23-opt-card")) { a23UpdateSizeInfo(); return; }
+
+    const card = document.createElement("div");
+    card.id = "a23-opt-card";
+    card.className = "prod-form-card";
+    card.style.marginTop = "14px";
+    card.innerHTML = `
+        <div class="prod-step-title"><i class="fa-solid fa-gauge-high"></i> Speed Boost: ছবি ছোট করুন</div>
+        <div style="font-size:0.78rem; color:#64748b; line-height:1.55; margin-bottom:8px;">
+            বড় ছবির কারণে সাইট ও Admin Panel ধীর হয়। এই বাটন সব বড় ছবি ছোট (~720px) করবে। দেখতে প্রায় একই থাকবে, কিন্তু অনেক দ্রুত লোড হবে।
+        </div>
+        <div id="a23-size-info" style="font-size:0.78rem; font-weight:700; color:#9d174d; background:#fff0f7; border:1px solid #fbcfe8; border-radius:10px; padding:8px 10px; margin-bottom:10px;"></div>
+        <button type="button" class="acc-submit-btn" id="a23-opt-btn"><i class="fa-solid fa-compress"></i> ছবি ছোট করুন</button>
+    `;
+    tab.appendChild(card);
+    a23UpdateSizeInfo();
+
+    document.getElementById("a23-opt-btn").addEventListener("click", function () {
+        const run = function () { optimizeAllImages23(); };
+        if (typeof ntfConfirm === "function") {
+            ntfConfirm("সব বড় ছবি ছোট করবেন?", "বড় ছবিগুলো ছোট (~720px) হবে এবং সব ইউজারের কাছে লাইভ আপডেট হবে। আগের বড় ছবি আর ফেরত আসবে না।", "হ্যাঁ, ছোট করুন", run, "pink");
+        } else if (window.confirm("সব বড় ছবি ছোট করবেন?")) {
+            run();
+        }
+    });
+}
+
+/* ---------------------------------------------------------------
+   8) Init
+   --------------------------------------------------------------- */
+window.addEventListener("load", function () {
+    ensureA23UI();
+    a23BufferizeAll();
+    setTimeout(a23BufferizeAll, 800);
+    if (!window.__a23FbPatched) a23PatchFirebase();
+    setTimeout(function () { try { a23EnsureSettingsCard(); } catch (e) {} }, 900);
+});
