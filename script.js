@@ -15359,3 +15359,75 @@ window.addEventListener("load", function () {
         wipe25AttachListener();
     }, 600);
 });
+/* =====================================================================
+   zoom-fix.js  -  Brands page / Admin panel e "zoom" hoye jawa fix (Android)
+   script.js er ekdom shesh e paste korun. Ager kono code muchben na.
+   Shudhu ei bug ta fix kore, onno kichu bodlay na.
+
+   Karon: kono ekta jinis (brand grid / admin card) screen er cheye choura hoye
+   jacchilo, tai Chrome page ta ke zoom/choura kore dekhacchilo.
+   Fix: 1) shob kichu screen er moddhe thakte bade 2) viewport lock (zoom-out bondho)
+        3) Brands / Admin khulle zoom reset
+   ===================================================================== */
+
+(function zoomFix26() {
+    const BASE = "width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover";
+
+    /* 1) viewport: kokhono zoom-out hobe na */
+    let meta = document.querySelector('meta[name="viewport"]');
+    if (!meta) {
+        meta = document.createElement("meta");
+        meta.setAttribute("name", "viewport");
+        document.head.appendChild(meta);
+    }
+    meta.setAttribute("content", BASE);
+
+    /* 2) CSS: screen er baire jete dibe na */
+    if (!document.getElementById("zoomfix26-styles")) {
+        const st = document.createElement("style");
+        st.id = "zoomfix26-styles";
+        st.textContent = `
+            html, body { max-width: 100%; overflow-x: hidden !important; }
+            .bottom-nav { left: 0; right: 0; width: 100%; max-width: 100vw; box-sizing: border-box; }
+
+            #brand-view { max-width: 100%; overflow-x: hidden; box-sizing: border-box; }
+            #brand-view .brand-grid-container,
+            #brand-view .brand-showcase-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; width: 100%; max-width: 100%; box-sizing: border-box; }
+            #brand-view .brand-card-item { min-width: 0; max-width: 100%; box-sizing: border-box; }
+            #brand-view .brand-card-media { max-width: 100%; overflow: hidden; }
+            #brand-view img { max-width: 100%; }
+
+            #inline-admin-dashboard { max-width: 100vw; overflow-x: hidden; box-sizing: border-box; }
+            .admin-v2-overview-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+            .admin-v2-modules-grid, .admin-cc-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+            .admin-v2-stat-card, .admin-v2-mod-card, .admin-cc-card { min-width: 0; box-sizing: border-box; }
+        `;
+        document.head.appendChild(st);
+    }
+
+    /* 3) zoom reset (Brands / Admin khulle) */
+    window.vpReset26 = function () {
+        const m = document.querySelector('meta[name="viewport"]');
+        if (!m) return;
+        m.setAttribute("content", BASE + ", maximum-scale=1");
+        setTimeout(function () { m.setAttribute("content", BASE); }, 350);
+    };
+
+    if (typeof showBrandGridView === "function") {
+        const o = showBrandGridView;
+        showBrandGridView = function () {
+            const r = o.apply(this, arguments);
+            window.vpReset26();
+            return r;
+        };
+    }
+    if (typeof openInlineAdmin === "function") {
+        const o2 = openInlineAdmin;
+        openInlineAdmin = function () {
+            const r = o2.apply(this, arguments);
+            window.vpReset26();
+            return r;
+        };
+    }
+    window.addEventListener("load", function () { setTimeout(window.vpReset26, 300); });
+})();
